@@ -4,18 +4,22 @@ import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ fetch }) => {
-	const [stubs, recent, drafts, canon, all, report] = await Promise.all([
-		apiGet<ListResponse<Entity>>(fetch, '/entities?status=stub&limit=8'),
-		apiGet<ListResponse<Entity>>(fetch, '/entities?limit=8'),
-		apiGet<ListResponse<Entity>>(fetch, '/entities?status=draft&limit=1'),
-		apiGet<ListResponse<Entity>>(fetch, '/entities?status=canon&limit=1'),
+	const [stubs, drafts, canon, rejected, all, report] = await Promise.all([
+		apiGet<ListResponse<Entity>>(fetch, '/entities?status=stub&limit=4'),
+		apiGet<ListResponse<Entity>>(fetch, '/entities?status=draft&limit=6'),
+		apiGet<ListResponse<Entity>>(fetch, '/entities?status=canon&limit=6'),
+		apiGet<ListResponse<Entity>>(fetch, '/entities?status=rejected&limit=6'),
 		apiGet<ListResponse<Entity>>(fetch, '/entities?limit=1'),
 		apiGet<Diagnostics>(fetch, '/diagnostics')
 	]);
 
 	return {
 		stubs: stubs.items,
-		recent: recent.items,
+		// Stubs have their own inbox, so even a long capture session leaves
+		// recently edited manuscripts visible.
+		recent: [...drafts.items, ...canon.items, ...rejected.items]
+			.sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+			.slice(0, 6),
 		counts: {
 			stub: stubs.total,
 			draft: drafts.total,

@@ -47,61 +47,95 @@ class EntityTile extends StatelessWidget {
         relationLabel: relationLabel,
       );
 
+  static const _icons = {
+    'character': Icons.person,
+    'creature': Icons.pets,
+    'location': Icons.place,
+    'faction': Icons.shield,
+    'lore': Icons.history_edu,
+    'story': Icons.auto_stories,
+    'chapter': Icons.article,
+    'event': Icons.event,
+    'ability': Icons.auto_awesome,
+  };
+
   @override
   Widget build(BuildContext context) {
     final colors = KronicleColors.of(context);
-    // No borderRadius: the splash fills the whole row edge-to-edge, clipped by
-    // whatever wraps it (a full-bleed list, or TileCard's rounded corners).
+    final kind = typeLabels[type] ?? type;
+    final largeText = MediaQuery.textScalerOf(context).scale(16) > 22;
     return InkWell(
       onTap: onTap ?? () => openEntity(idOrSlug),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Column(
+        child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (relationLabel != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 3),
-                child: Text(
-                  relationLabel!,
-                  style: TextStyle(
-                    fontFamily: KronicleTheme.ui,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.3,
-                    color: colors.inkFaint,
-                  ),
-                ),
+            Container(
+              margin: const EdgeInsets.only(top: 3),
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: colors.accentSoft,
+                borderRadius: BorderRadius.circular(10),
               ),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    name,
-                    maxLines: 1,
+              child: Icon(
+                _icons[type] ?? Icons.book,
+                size: 18,
+                color: colors.accentInk,
+                semanticLabel: summary.isNotEmpty ? kind : null,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (relationLabel != null)
+                    Text(
+                      relationLabel!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: colors.accentInk,
+                      ),
+                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: KronicleTheme.prose,
+                            fontSize: 16,
+                            height: 1.35,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (!largeText) ...[
+                        const SizedBox(width: 8),
+                        StatusChip(status, dense: true),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    summary.isNotEmpty ? summary : kind,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontFamily: KronicleTheme.ui,
-                      fontSize: 15.5,
-                      fontWeight: FontWeight.w600,
-                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: 13,
+                      height: 1.4,
+                      color: colors.inkMuted,
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                StatusChip(status, dense: true),
-              ],
-            ),
-            const SizedBox(height: 2),
-            Text(
-              summary.isNotEmpty ? summary : (typeLabels[type] ?? type),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: KronicleTheme.ui,
-                fontSize: 13,
-                height: 1.4,
-                color: colors.inkMuted,
+                  if (largeText) ...[
+                    const SizedBox(height: 6),
+                    StatusChip(status, dense: true),
+                  ],
+                ],
               ),
             ),
           ],

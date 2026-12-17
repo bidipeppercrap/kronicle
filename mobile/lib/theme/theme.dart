@@ -1,37 +1,35 @@
 import 'package:flutter/material.dart';
 
 /// Warm editorial "digital grimoire" identity, shared with the web client
-/// (DESIGN.md, Mobile UI Design). Material 3 re-themed: cream "paper" light,
-/// deep warm-gray "candlelit study" dark — never pure black. Dynamic color is
-/// deliberately NOT used; the palette is fixed so the status-color semantics
-/// and the grimoire feel survive any wallpaper.
+/// (DESIGN.md, Mobile UI Design). The paper, forest and mint palette stays
+/// fixed across wallpapers so the status colors keep their meaning.
 class KronicleTheme {
   // ——— UI fonts (bundled, no Google requests) ———
-  static const ui = 'Inter'; // chrome: nav, forms, cards, metadata
-  static const prose = 'Literata'; // rendered Markdown — bookish, long-form
+  static const ui = 'Public Sans'; // navigation, forms, cards, metadata
+  static const prose = 'Source Serif 4'; // headings and rendered Markdown
   static const editor = 'iA Writer Quattro'; // drafting + code/slugs
 
   // ——— Light "paper" ———
-  static const _paper = Color(0xFFFBF7EE); // cream/ivory background
-  static const _paperSurface = Color(0xFFF4EEE0); // tonal container
-  static const _paperSurfaceHigh = Color(0xFFEDE5D3);
-  static const _ink = Color(0xFF2A2521); // near-black warm ink
-  static const _inkMuted = Color(0xFF6B6258);
-  static const _inkFaint = Color(0xFF938979);
-  static const _line = Color(0xFFE2D8C5); // hairline warm border
-  static const _accent = Color(0xFFB07D33); // muted amber
-  static const _accentInk = Color(0xFF8A5E1E); // amber for text/icons on paper
+  static const _paper = Color(0xFFFAF9F5);
+  static const _paperSurface = Color(0xFFFFFEFB);
+  static const _paperSurfaceHigh = Color(0xFFF0EFE8);
+  static const _ink = Color(0xFF202E29);
+  static const _inkMuted = Color(0xFF515D58);
+  static const _inkFaint = Color(0xFF646E68);
+  static const _line = Color(0xFFE1E1D7);
+  static const _accent = Color(0xFF205747);
+  static const _accentInk = Color(0xFF1B5141);
 
   // ——— Dark "candlelit study" ———
-  static const _study = Color(0xFF1C1A16); // deep warm gray, not black
-  static const _studySurface = Color(0xFF26231D);
-  static const _studySurfaceHigh = Color(0xFF302C24);
-  static const _studyInk = Color(0xFFEDE6D8); // soft off-white
-  static const _studyInkMuted = Color(0xFFB3A892);
-  static const _studyInkFaint = Color(0xFF847A68);
-  static const _studyLine = Color(0xFF3A352B);
-  static const _studyAccent = Color(0xFFD9A957); // amber accent
-  static const _studyAccentInk = Color(0xFFE3B96F);
+  static const _study = Color(0xFF171F1D);
+  static const _studySurface = Color(0xFF202B27);
+  static const _studySurfaceHigh = Color(0xFF293632);
+  static const _studyInk = Color(0xFFF2F1E9);
+  static const _studyInkMuted = Color(0xFFC3CCC4);
+  static const _studyInkFaint = Color(0xFFA6B1AA);
+  static const _studyLine = Color(0xFF394741);
+  static const _studyAccent = Color(0xFF9ED2BC);
+  static const _studyAccentInk = Color(0xFFB5E5CF);
 
   static ThemeData light() => _build(Brightness.light);
   static ThemeData dark() => _build(Brightness.dark);
@@ -72,10 +70,10 @@ class KronicleTheme {
       inkMuted: inkMuted,
       inkFaint: inkFaint,
       line: line,
-      stub: isLight ? const Color(0xFFB07D33) : const Color(0xFFD9A957),
-      draft: isLight ? const Color(0xFF5B6B7B) : const Color(0xFF8FA3B5),
-      canon: isLight ? const Color(0xFF4A6B43) : const Color(0xFF8FB585),
-      rejected: isLight ? const Color(0xFFA65648) : const Color(0xFFCB8A7E),
+      stub: isLight ? const Color(0xFF855416) : const Color(0xFFEAC078),
+      draft: isLight ? const Color(0xFF395A7D) : const Color(0xFFA5C8EC),
+      canon: isLight ? const Color(0xFF266243) : const Color(0xFFA5D9AE),
+      rejected: isLight ? const Color(0xFF9C3933) : const Color(0xFFF5A89D),
     );
 
     final base = isLight ? ThemeData.light() : ThemeData.dark();
@@ -103,7 +101,7 @@ class KronicleTheme {
         centerTitle: false,
         foregroundColor: ink,
         titleTextStyle: textTheme.titleLarge?.copyWith(
-          fontFamily: ui,
+          fontFamily: prose,
           fontWeight: FontWeight.w600,
           color: ink,
         ),
@@ -119,12 +117,29 @@ class KronicleTheme {
         margin: EdgeInsets.zero,
       ),
       navigationBarTheme: NavigationBarThemeData(
+        height: 68,
         backgroundColor: surface,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         indicatorColor: accent.withValues(alpha: isLight ? 0.16 : 0.24),
-        labelTextStyle: WidgetStatePropertyAll(
-          textTheme.labelMedium?.copyWith(fontFamily: ui),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return textTheme.labelMedium?.copyWith(
+            color: selected ? accentInk : inkMuted,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+          );
+        }),
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+            color: states.contains(WidgetState.selected) ? accentInk : inkMuted,
+            size: 22,
+          ),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          minimumSize: const Size(64, 44),
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
@@ -158,6 +173,7 @@ class KronicleTheme {
       ),
       chipTheme: base.chipTheme.copyWith(
         backgroundColor: surface,
+        selectedColor: colors.accentSoft,
         side: BorderSide(color: line),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(999),

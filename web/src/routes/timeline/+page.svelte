@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { Plus } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import { STATUS_DOT } from '$lib/entityMeta';
@@ -55,15 +56,16 @@
 	<title>Timeline · Kronicle</title>
 </svelte:head>
 
-<div class="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
+<div class="page-shell max-w-5xl">
 	<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
-		<h1 class="font-prose text-2xl font-semibold tracking-tight text-ink">Timeline</h1>
+		<h1 class="page-title">Timeline</h1>
+		<a class="primary-action" href="/entities/new?type=event"><Plus size={16}/> New event</a>
 	</div>
 
 	<!-- Status filter — canon by default, the writer's working view -->
 	<div class="mb-3 flex flex-wrap items-center gap-2">
 		<a
-			href={buildUrl({ status: data.filters.status === null ? null : 'all' })}
+			href={buildUrl({ status: 'all' })}
 			class="flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors
 			{data.filters.status === null
 				? 'border-accent bg-accent-soft text-accent-ink'
@@ -112,7 +114,7 @@
 	{/if}
 
 	{#if data.items.length}
-		{#each bands as band (band.slug ?? '∅')}
+		{#each bands as band}
 			{#if !flat}
 				<h2
 					class="mt-7 mb-2 flex items-baseline gap-2 font-prose text-lg font-semibold text-ink first:mt-0
@@ -126,18 +128,18 @@
 				</h2>
 			{/if}
 
-			<ol class="relative ml-1.5 border-l border-line-soft">
+			<ol class="relative mt-5 ml-2 border-l border-line pl-6">
 				{#each band.events as ev (ev.id)}
 					{@const date = dateLabel(ev)}
-					<li class="group relative pb-1">
+					<li class="group relative pb-4">
 						<span
-							class="absolute top-3.5 -left-[5px] size-2.5 rounded-full border-2 border-paper {STATUS_DOT[
+							class="absolute top-6 -left-[31px] size-3 rotate-45 border-2 border-paper ring-1 ring-line {STATUS_DOT[
 								ev.status
 							]}"
 						></span>
 						<a
 							href="/entities/{ev.slug}"
-							class="block rounded-lg py-2.5 pl-5 pr-3 transition-colors hover:bg-surface"
+							class="block rounded-xl border border-line-soft bg-surface px-5 py-4 wrap-anywhere transition-colors hover:border-accent/50"
 						>
 							{#if date}
 								<span class="font-mono text-xs tracking-tight text-accent-ink/80">{date}</span>
@@ -153,7 +155,7 @@
 								<StatusBadge status={ev.status} size="xs" />
 							</span>
 							{#if ev.summary}
-								<span class="mt-0.5 line-clamp-1 block text-sm text-ink-muted">{ev.summary}</span>
+								<span class="mt-0.5 line-clamp-2 text-sm text-ink-muted">{ev.summary}</span>
 							{/if}
 						</a>
 					</li>
@@ -161,12 +163,14 @@
 			</ol>
 		{/each}
 	{:else}
-		<div class="py-16 text-center">
-			<p class="font-prose text-lg text-ink-muted italic">The timeline is empty.</p>
-			<p class="mt-1 text-sm text-ink-faint">
-				Capture an <a href="/entities/new?type=event" class="text-accent-ink hover:underline">event</a>
-				and give it an <code class="font-mono text-xs">order_index</code> to place it in time.
-			</p>
+		<div class="mt-8 rounded-xl border border-line-soft bg-surface px-5 py-12 text-center">
+			{#if data.filters.status || data.filters.era}
+				<p class="font-prose text-lg">No events match these filters.</p>
+				<a href="/timeline?status=all" class="mt-3 inline-block text-sm text-accent-ink underline">Show all events</a>
+			{:else}
+				<p class="font-prose text-lg">Your timeline is empty.</p>
+				<p class="mt-2 text-sm text-ink-muted">Create an event and set its <code>order_index</code> to place it in time.</p>
+			{/if}
 		</div>
 	{/if}
 </div>

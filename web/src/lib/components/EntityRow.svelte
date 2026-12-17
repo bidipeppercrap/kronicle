@@ -1,40 +1,44 @@
 <script lang="ts">
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import TypeIcon from '$lib/components/TypeIcon.svelte';
-	import { timeAgo } from '$lib/format';
+	import { timeAgo, fullDate } from '$lib/format';
 	import { TYPE_LABELS, type Entity } from '$lib/types';
 
 	let {
 		entity,
-		showType = true
+		showType = true,
+		compact = false
 	}: {
 		entity: Pick<Entity, 'slug' | 'type' | 'name' | 'status' | 'summary' | 'updated_at'>;
 		showType?: boolean;
+		compact?: boolean;
 	} = $props();
 </script>
 
 <a
 	href="/entities/{entity.slug}"
-	class="group flex items-baseline gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-surface"
+	class="group flex min-w-0 items-center gap-3 px-3 py-2.5 transition-colors hover:bg-inset/65 sm:px-4"
 >
-	<span class="self-center text-ink-faint transition-colors group-hover:text-accent">
-		<TypeIcon type={entity.type} class="size-[1.05rem]" />
+	<span class="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent-ink">
+		<TypeIcon type={entity.type} class="size-5" />
 	</span>
 	<span class="min-w-0 flex-1">
-		<span class="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-			<span class="font-prose text-[1.05rem] font-medium text-ink group-hover:text-accent-ink">
-				{entity.name}
-			</span>
+		<span class="block truncate font-prose text-[1.0625rem] leading-snug font-semibold text-ink group-hover:text-accent-ink" title={entity.name}>
+			{entity.name}
+		</span>
+		<span class="mt-0.5 flex items-baseline gap-1.5 text-xs text-ink-faint">
 			{#if showType}
-				<span class="text-xs text-ink-faint">{TYPE_LABELS[entity.type]}</span>
+				{TYPE_LABELS[entity.type]} <span aria-hidden="true">·</span>
+			{/if}
+			<time datetime={entity.updated_at} title={fullDate(entity.updated_at)}>{timeAgo(entity.updated_at)}</time>
+			{#if !compact && entity.summary}
+				<span class="hidden sm:inline">·</span>
+				<span class="hidden min-w-0 truncate text-ink-muted sm:inline">{entity.summary}</span>
 			{/if}
 		</span>
-		{#if entity.summary}
-			<span class="mt-0.5 line-clamp-1 block text-sm text-ink-muted">{entity.summary}</span>
+		{#if !compact && entity.summary}
+			<span class="mt-1 block truncate text-xs text-ink-muted sm:hidden">{entity.summary}</span>
 		{/if}
 	</span>
-	<span class="hidden shrink-0 self-center text-xs whitespace-nowrap text-ink-faint sm:block">
-		{timeAgo(entity.updated_at)}
-	</span>
-	<span class="shrink-0 self-center"><StatusBadge status={entity.status} size="xs" /></span>
+	<StatusBadge status={entity.status} />
 </a>

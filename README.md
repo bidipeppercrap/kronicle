@@ -2,7 +2,7 @@
 
 A personal **storybuilding ideas vault**: capture ideas the moment they strike as stubs, develop them into drafts, then promote them to canon or reject them. See [DESIGN.md](DESIGN.md) for the full specification — read it first, and update it when the design changes.
 
-![Kronicle — an entity page with the per-entity AI chat panel open](docs/screenshot.png)
+![Kronicle dashboard showing sample entries, quick capture and stubs to review](docs/dashboard.png)
 
 ## Repository layout
 
@@ -10,8 +10,7 @@ A personal **storybuilding ideas vault**: capture ideas the moment they strike a
 |-----------|------------|
 | `worker/` | The API — Cloudflare Workers + Hono + D1 (SQLite) via Drizzle ORM, media in R2, AI proxied to DeepSeek |
 | `web/` | The web client — SvelteKit on Cloudflare Workers, talks to the Worker from server routes only (the API token never reaches the browser) |
-
-A Flutter Android client is planned for Phase 2 (see the build phases in DESIGN.md).
+| [`mobile/`](mobile/README.md) | The Flutter Android client with quick capture, editing, timeline and AI chat |
 
 ## Running the dev servers
 
@@ -68,12 +67,18 @@ Open http://localhost:5173. The dashboard's quick capture box is the fastest way
 | Command | Where | What it does |
 |---------|-------|--------------|
 | `npm test` | `worker/` | API test suite (vitest, runs against an in-memory D1 with migrations applied) |
+| `node test/vault.test.mjs` | `web/` | Markdown and editor data preservation tests on Node 24 |
+| `flutter analyze` and `flutter test` | `mobile/` | Android client static checks and widget tests |
 | `npm run check` | `web/` | svelte-check / TypeScript validation |
 | `npm run build` | `web/` | Production build (Cloudflare adapter) |
 | `npm run db:generate` | `worker/` | Generate a new Drizzle migration after editing `src/db/schema.ts` |
 | `npm run db:migrate:remote` | `worker/` | Apply migrations to the production D1 database |
 
 ## Deployment
+
+**For an existing installation**, keep the existing Worker names, routes, D1 binding, R2 binding and secrets. The December 2026 refresh requires no schema changes or data import. Provisioning instructions below are for new installations only. Before a release, download and check a backup and confirm Cloudflare Access covers every active web hostname.
+
+**Restore is a separate operation.** Only use it to recover a vault. A successful replacement overwrites current records. The Worker validates the archive and retains earlier media objects, which may increase R2 usage. See [restore behavior](DESIGN.md#export-portability).
 
 Two Cloudflare Workers — deploy the API first, then the web app.
 

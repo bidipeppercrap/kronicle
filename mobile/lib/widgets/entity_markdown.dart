@@ -16,7 +16,7 @@ String _expandWikilinks(String md) => md.replaceAllMapped(_wikilink, (m) {
       return '[$display](kronicle:$slug)';
     });
 
-/// Rendered prose: Literata body, Quattro for code, wikilinks tappable.
+/// Rendered prose uses Source Serif 4, Quattro for code and tappable wikilinks.
 class EntityMarkdown extends StatelessWidget {
   final String content;
   const EntityMarkdown(this.content, {super.key});

@@ -42,6 +42,17 @@ class ApiClient {
         'Authorization': 'Bearer ${Config.apiToken}',
       };
 
+  // Identifiers can arrive via AI proposals. A single opaque path component
+  // covers UUIDs, nanoids and slugs, and prevents a write changing routes.
+  static final _identifier = RegExp(r'^[A-Za-z0-9_-]+$');
+
+  String _checkedId(String value) {
+    if (!_identifier.hasMatch(value)) {
+      throw ApiException(400, 'Invalid vault identifier');
+    }
+    return value;
+  }
+
   Uri _uri(String path, [Map<String, String>? query]) {
     final base = Uri.parse(Config.apiBaseUrl);
     final clean = <String, String>{};
@@ -59,7 +70,7 @@ class ApiClient {
   Map<String, String> get mediaHeaders => _authHeaders;
 
   String mediaFileUrl(String mediaId) =>
-      _uri('/api/media/$mediaId/file').toString();
+      _uri('/api/media/${_checkedId(mediaId)}/file').toString();
 
   void clearCache() => _cache.clear();
 
@@ -144,13 +155,13 @@ class ApiClient {
   }
 
   Future<EntityDetail> getEntity(String idOrSlug) async {
-    final uri = _uri('/api/entities/$idOrSlug');
+    final uri = _uri('/api/entities/${_checkedId(idOrSlug)}');
     final j = await _cachedGet(uri, _detailTtl) as Map<String, dynamic>;
     return EntityDetail.fromJson(j);
   }
 
   Future<List<EntityRef>> backlinks(String idOrSlug) async {
-    final uri = _uri('/api/entities/$idOrSlug/backlinks');
+    final uri = _uri('/api/entities/${_checkedId(idOrSlug)}/backlinks');
     final list = await _cachedGet(uri, _detailTtl) as List;
     return list
         .map((e) => EntityRef.fromJson((e as Map).cast<String, dynamic>()))
@@ -170,13 +181,13 @@ class ApiClient {
   }
 
   Future<Entity> updateEntity(String id, Map<String, dynamic> body) async {
-    final j = await _send('PUT', _uri('/api/entities/$id'), body)
+    final j = await _send('PUT', _uri('/api/entities/${_checkedId(id)}'), body)
         as Map<String, dynamic>;
     return Entity.fromJson(j);
   }
 
   Future<void> deleteEntity(String id) async {
-    await _send('DELETE', _uri('/api/entities/$id'));
+    await _send('DELETE', _uri('/api/entities/${_checkedId(id)}'));
   }
 
   // ——— Relationships ———
@@ -188,7 +199,7 @@ class ApiClient {
   }
 
   Future<void> deleteRelationship(String id) async {
-    await _send('DELETE', _uri('/api/relationships/$id'));
+    await _send('DELETE', _uri('/api/relationships/${_checkedId(id)}'));
   }
 
   // ——— Search & timeline ———

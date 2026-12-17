@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import StatusBadge from '$lib/components/StatusBadge.svelte';
 	import TypeIcon from '$lib/components/TypeIcon.svelte';
 	import { toast } from '$lib/toast.svelte';
@@ -29,7 +29,7 @@
 		results = [];
 		fetch('/api/entities?limit=8')
 			.then((r) => r.json() as Promise<ListResponse<Entity>>)
-			.then((d) => (recent = d.items))
+			.then((d) => (recent = d.items ?? []))
 			.catch(() => {});
 	});
 
@@ -43,7 +43,7 @@
 			try {
 				const res = await fetch(`/api/search?q=${encodeURIComponent(q.trim())}&limit=10`);
 				const data = (await res.json()) as ListResponse<Entity>;
-				results = data.items;
+				results = data.items ?? [];
 			} catch {
 				results = [];
 			}
@@ -73,6 +73,7 @@
 			const entity = (await res.json()) as Entity;
 			toast(`Captured “${entity.name}” as a stub`, 'ok', `/entities/${entity.slug}`);
 			open = false;
+			await invalidateAll();
 		} catch {
 			toast('Capture failed — is the API running?', 'err');
 		} finally {
@@ -103,6 +104,7 @@
 		>
 			<Command.Root shouldFilter={false} class="flex flex-col">
 				<Command.Input
+					aria-label="Jump to an entity or capture an idea"
 					bind:value={query}
 					placeholder="Jump to an entity, or type a new idea…"
 					class="w-full border-b border-line-soft bg-transparent px-5 py-4 font-prose text-lg text-ink outline-none placeholder:text-ink-faint"
@@ -121,7 +123,7 @@
 										class="flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-ink data-selected:bg-accent-soft"
 									>
 										<CirclePlus class="size-4 text-status-stub" />
-										<span>
+										<span class="wrap-anywhere">
 											Capture <strong class="font-prose">“{query.trim()}”</strong> as a new stub
 										</span>
 									</Command.Item>
@@ -145,7 +147,7 @@
 											<span class="min-w-0 flex-1 truncate font-prose text-[0.95rem] text-ink">
 												{entity.name}
 											</span>
-											<span class="text-xs text-ink-faint">{TYPE_LABELS[entity.type]}</span>
+											<span class="hidden text-xs text-ink-faint sm:inline">{TYPE_LABELS[entity.type]}</span>
 											<StatusBadge status={entity.status} size="xs" />
 										</Command.Item>
 									{/each}

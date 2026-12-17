@@ -83,7 +83,7 @@ lib/
   widgets/               # status chip, entity tile, markdown (wikilinks), async view
   screens/               # home, list, detail, editor, timeline, search, settings, pickers
   chat/                  # controller (SSE + proposals), panel, host (bubble), diff
-assets/fonts/            # Literata, Inter, iA Writer Quattro (bundled, SIL OFL)
+assets/fonts/            # Source Serif 4, Public Sans, iA Writer Quattro (bundled, SIL OFL)
 ```
 
 ## Notes

@@ -24,9 +24,9 @@
 <div
 	class="flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface px-2 py-1.5 focus-within:border-accent"
 >
-	{#each tags as tag, i (tag)}
+	{#each tags as tag, i}
 		<span
-			class="flex items-center gap-1 rounded-full border border-line-soft bg-inset px-2 py-0.5 text-xs text-ink"
+			class="flex max-w-full items-center gap-1 rounded-xl wrap-anywhere border border-line-soft bg-inset px-2 py-0.5 text-xs text-ink"
 		>
 			{tag}
 			<button
@@ -40,6 +40,7 @@
 		</span>
 	{/each}
 	<input
+		aria-label="Add a tag"
 		bind:value={draft}
 		{onkeydown}
 		onblur={addDraft}

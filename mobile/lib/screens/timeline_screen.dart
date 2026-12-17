@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api/api_client.dart';
 import '../api/models.dart';
 import '../nav.dart';
+import '../state/chat_context.dart';
 import '../theme/theme.dart';
 import '../widgets/async_view.dart';
 import '../widgets/status_chip.dart';
@@ -23,11 +24,20 @@ class _TimelineScreenState extends State<TimelineScreen> {
   void initState() {
     super.initState();
     _future = ApiClient.instance.timeline();
+    RefreshBus.instance.addListener(_reload);
   }
+
+  @override
+  void dispose() {
+    RefreshBus.instance.removeListener(_reload);
+    super.dispose();
+  }
+
+  void _reload() => setState(() => _future = ApiClient.instance.timeline());
 
   void _refresh() {
     ApiClient.instance.clearCache();
-    setState(() => _future = ApiClient.instance.timeline());
+    _reload();
   }
 
   @override
@@ -50,7 +60,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
           final rows = <Widget>[];
           String? lastEra = '__init__';
           for (final ev in data.items) {
-            final era = ev.metadata['era'] as String?;
+            final era = ev.metadata['era']?.toString();
             if (hasEras && era != lastEra) {
               lastEra = era;
               rows.add(_EraHeader(
@@ -63,6 +73,7 @@ class _TimelineScreenState extends State<TimelineScreen> {
           return RefreshIndicator(
             onRefresh: () async => _refresh(),
             child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 96),
               children: rows,
             ),
@@ -84,14 +95,15 @@ class _EraHeader extends StatelessWidget {
       padding: const EdgeInsets.only(top: 18, bottom: 10),
       child: Row(
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontFamily: KronicleTheme.ui,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.6,
-              color: colors.accentInk,
+          Flexible(
+            flex: 3,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: colors.accentInk,
+              ),
             ),
           ),
           const SizedBox(width: 10),
@@ -109,7 +121,7 @@ class _EventRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = KronicleColors.of(context);
-    final date = event.metadata['date'] as String?;
+    final date = event.metadata['date']?.toString();
     return InkWell(
       onTap: () => openEntity(event.slug),
       borderRadius: BorderRadius.circular(10),
@@ -156,8 +168,8 @@ class _EventRow extends StatelessWidget {
                           child: Text(
                             event.name,
                             style: TextStyle(
-                              fontFamily: KronicleTheme.ui,
-                              fontSize: 15.5,
+                              fontFamily: KronicleTheme.prose,
+                              fontSize: 16,
                               fontWeight: FontWeight.w600,
                               color: Theme.of(context).colorScheme.onSurface,
                             ),

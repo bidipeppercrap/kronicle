@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
 import '../api/models.dart';
+import '../state/chat_context.dart';
 import '../theme/theme.dart';
 import '../widgets/async_view.dart';
 import '../widgets/entity_tile.dart';
@@ -18,11 +19,26 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> {
   Timer? _debounce;
+  final _input = TextEditingController();
   String _query = '';
   Future<EntityPage>? _future;
 
   @override
+  void initState() {
+    super.initState();
+    RefreshBus.instance.addListener(_reload);
+  }
+
+  void _reload() {
+    if (_query.isNotEmpty) {
+      setState(() => _future = ApiClient.instance.search(_query));
+    }
+  }
+
+  @override
   void dispose() {
+    RefreshBus.instance.removeListener(_reload);
+    _input.dispose();
     _debounce?.cancel();
     super.dispose();
   }
@@ -48,11 +64,26 @@ class _SearchScreenState extends State<SearchScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: TextField(
-              autofocus: false,
+              controller: _input,
+              textInputAction: TextInputAction.search,
               onChanged: _onChanged,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: 'Search names, summaries, prose…',
-                prefixIcon: Icon(Icons.search, size: 20),
+                prefixIcon: const Icon(Icons.search, size: 20),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear search',
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () {
+                          _debounce?.cancel();
+                          _input.clear();
+                          setState(() {
+                            _query = '';
+                            _future = null;
+                          });
+                        },
+                      ),
               ),
               style: const TextStyle(fontFamily: KronicleTheme.ui),
             ),
@@ -60,18 +91,22 @@ class _SearchScreenState extends State<SearchScreen> {
           Expanded(
             child: _future == null
                 ? Center(
-                    child: Text(
-                      'Search looks across names, summaries, and full prose.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontFamily: KronicleTheme.ui,
-                        color: colors.inkFaint,
-                        fontStyle: FontStyle.italic,
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        'Find a character, place or line of prose.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontFamily: KronicleTheme.prose,
+                          color: colors.inkMuted,
+                          fontStyle: FontStyle.italic,
+                        ),
                       ),
                     ),
                   )
                 : AsyncView<EntityPage>(
                     future: _future!,
+                    onRetry: _reload,
                     isEmpty: (p) => p.items.isEmpty,
                     emptyMessage: 'No matches for "$_query".',
                     builder: (page) => _GroupedResults(items: page.items),
@@ -97,6 +132,7 @@ class _GroupedResults extends StatelessWidget {
         entityTypes.where((t) => byType.containsKey(t)).toList();
 
     return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
       children: [
         for (final type in orderedTypes) ...[

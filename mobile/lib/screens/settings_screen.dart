@@ -5,6 +5,7 @@ import '../api/models.dart';
 import '../config.dart';
 import '../shell/app_shell.dart';
 import '../theme/theme.dart';
+import '../widgets/confirm_action.dart';
 
 /// Server URL + bearer token entry, persisted to encrypted storage (Config).
 ///
@@ -226,10 +227,21 @@ class _AiProviderSectionState extends State<_AiProviderSection> {
   }
 
   Future<void> _save({bool clearKey = false}) async {
+    if (clearKey) {
+      final confirmed = await confirmDestructiveAction(
+        context,
+        title: 'Clear the AI key?',
+        message: 'This removes the saved key for every device using this '
+            'vault. Chat will need a replacement key unless the server '
+            'has a fallback.',
+        action: 'Clear key',
+      );
+      if (!confirmed || !mounted) return;
+    }
     setState(() => _saving = true);
     final body = <String, dynamic>{
-      'api_url': _url.text.trim(),
-      'model': _model.text.trim(),
+      if (!clearKey) 'api_url': _url.text.trim(),
+      if (!clearKey) 'model': _model.text.trim(),
     };
     // Blank key field means "keep the saved key" — only send api_key to set a
     // new one or, via the Clear button, to wipe it back to the env fallback.
@@ -243,9 +255,11 @@ class _AiProviderSectionState extends State<_AiProviderSection> {
       if (!mounted) return;
       setState(() {
         _ai = ai;
-        _url.text = ai.apiUrl ?? '';
-        _model.text = ai.model ?? '';
-        _key.clear();
+        if (!clearKey) {
+          _url.text = ai.apiUrl ?? '';
+          _model.text = ai.model ?? '';
+          _key.clear();
+        }
         _saving = false;
       });
       _toast(clearKey ? 'AI key cleared' : 'AI settings saved');
@@ -386,7 +400,9 @@ class _AiProviderSectionState extends State<_AiProviderSection> {
           ),
         ),
         const SizedBox(height: 20),
-        Row(
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             if (ai.apiKeySource == 'settings')
               TextButton.icon(
@@ -395,7 +411,6 @@ class _AiProviderSectionState extends State<_AiProviderSection> {
                 style: TextButton.styleFrom(foregroundColor: colors.rejected),
                 label: const Text('Clear key'),
               ),
-            const Spacer(),
             FilledButton(
               onPressed: _saving ? null : () => _save(),
               child: _saving

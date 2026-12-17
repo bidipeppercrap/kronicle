@@ -2,26 +2,9 @@
 	let { class: className = '' }: { class?: string } = $props();
 </script>
 
-<!-- Fortune-teller crystal ball: sphere on a stand with an inner glint.
-     Drawn like a Lucide icon (currentColor stroke) so size-*/text-* classes work. -->
-<svg
-	xmlns="http://www.w3.org/2000/svg"
-	width="24"
-	height="24"
-	viewBox="0 0 24 24"
-	fill="none"
-	stroke="currentColor"
-	stroke-width="2"
-	stroke-linecap="round"
-	stroke-linejoin="round"
-	class={className}
-	aria-hidden="true"
->
-	<!-- sphere -->
-	<circle cx="12" cy="9.5" r="6" />
-	<!-- stand -->
-	<path d="M8 15 6.5 20h11L16 15" />
-	<path d="M5.5 20h13" />
-	<!-- inner sparkle / glint -->
-	<path d="M10 7v3.5M8.25 8.75h3.5" />
+<svg viewBox="0 0 44 46" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" class={className} aria-hidden="true">
+	<circle cx="22" cy="21" r="15" />
+	<path d="M11 22a11 11 0 0 1 7-11M33 22a11 11 0 0 1-7 9M14 34l-3 6h22l-3-6M9 43h26" />
+	<path d="m22 10 2.1 8.3 6.9 2.2-6.9 2.2L22 31l-2.1-8.3-6.9-2.2 6.9-2.2z" stroke="none" fill="currentColor" />
+	<path d="M6 3v6M3 6h6M39 26v6M36 29h6M32 3v2M41 15v1M3 28v1"/>
 </svg>

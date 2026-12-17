@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { toast } from '$lib/toast.svelte';
 	import type { AiSettings } from '$lib/types';
 	import { KeyRound, LoaderCircle, Sparkles, Trash2 } from '@lucide/svelte';
@@ -6,10 +7,11 @@
 
 	let { data }: { data: PageData } = $props();
 
-	let ai = $state<AiSettings>(data.ai);
+	const initial = untrack(() => data.ai);
+	let ai = $state<AiSettings>(initial);
 	let apiKey = $state('');
-	let apiUrl = $state(data.ai.api_url ?? '');
-	let model = $state(data.ai.model ?? '');
+	let apiUrl = $state(initial.api_url ?? '');
+	let model = $state(initial.model ?? '');
 	let saving = $state(false);
 
 	async function save(body: Record<string, string>): Promise<boolean> {
@@ -47,8 +49,8 @@
 	}
 
 	async function clearKey() {
-		await save({ api_key: '' });
-		apiKey = '';
+		if (!window.confirm('Remove the saved API key for this vault on all devices?')) return;
+		if (await save({ api_key: '' })) apiKey = '';
 	}
 </script>
 
@@ -56,24 +58,22 @@
 	<title>Settings · Kronicle</title>
 </svelte:head>
 
-<div class="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 md:py-12">
-	<h1 class="mb-1 font-prose text-2xl font-semibold tracking-tight text-ink">Settings</h1>
-	<p class="mb-8 text-sm text-ink-muted">Vault configuration — stored in the database, not env vars.</p>
+<div class="page-shell max-w-4xl">
+	<h1 class="page-title mb-3">Settings</h1>
+	<p class="mb-8 text-sm text-ink-muted">AI settings apply to every device connected to this vault.</p>
 
 	<section>
-		<div class="mb-2 flex items-center gap-2 px-3">
+		<div class="mb-4 flex items-center gap-2">
 			<Sparkles class="size-4 text-accent-ink" />
 			<h2 class="font-prose text-lg font-semibold text-ink">AI provider</h2>
-			<span class="text-xs text-ink-faint">
-				any OpenAI-compatible chat-completions endpoint — DeepSeek, OpenAI, OpenRouter, Claude, local…
-			</span>
+
 		</div>
 
-		<form onsubmit={submit} class="flex flex-col gap-4 rounded-xl border border-line bg-surface/60 px-4 py-4">
+		<form onsubmit={submit} class="flex flex-col gap-5 rounded-xl border border-line bg-surface p-5 sm:p-7">
 			<div>
 				<label
 					for="ai-key"
-					class="mb-1.5 block text-[0.6875rem] font-medium tracking-wider text-ink-faint uppercase"
+					class="eyebrow mb-2 block"
 				>
 					API key
 				</label>
@@ -97,16 +97,16 @@
 						</button>
 					{/if}
 				</div>
-				<p class="mt-1.5 flex items-center gap-1.5 text-xs text-ink-faint">
-					<KeyRound class="size-3 shrink-0" />
+				<p class="mt-2 text-xs leading-relaxed text-ink-muted">
+					<KeyRound class="mr-1 inline size-3" />
 					{#if ai.api_key_source === 'settings'}
 						A key is saved here{ai.api_key_hint ? ` (${ai.api_key_hint})` : ''}. Paste a new one to
-						replace it; it's stored in the database and never shown again in full.
+						replace it. Only the hint will be visible after saving.
 					{:else if ai.api_key_source === 'env'}
 						Currently using the Worker's <code class="font-mono">DEEPSEEK_API_KEY</code> env var.
 						Saving a key here overrides it.
 					{:else}
-						No key configured — AI chat is off until you add one.
+						No key configured yet. Add one to use AI chat.
 					{/if}
 				</p>
 			</div>
@@ -115,7 +115,7 @@
 				<div>
 					<label
 						for="ai-url"
-						class="mb-1.5 block text-[0.6875rem] font-medium tracking-wider text-ink-faint uppercase"
+						class="eyebrow mb-2 block"
 					>
 						API URL
 					</label>
@@ -130,7 +130,7 @@
 				<div>
 					<label
 						for="ai-model"
-						class="mb-1.5 block text-[0.6875rem] font-medium tracking-wider text-ink-faint uppercase"
+						class="eyebrow mb-2 block"
 					>
 						Model
 					</label>
@@ -143,21 +143,19 @@
 				</div>
 			</div>
 			<p class="text-xs text-ink-faint">
-				The Worker appends <code class="font-mono">/chat/completions</code> to the API URL, so
-				include the provider's version prefix: <code class="font-mono">https://api.openai.com/v1</code>,
-				<code class="font-mono">https://openrouter.ai/api/v1</code>,
-				<code class="font-mono">https://api.anthropic.com/v1</code>. Blank fields fall back to the
-				Worker's env defaults (DeepSeek).
+				Use a trusted OpenAI-compatible endpoint. Include the version if required, as in
+				<code class="font-mono">https://api.openai.com/v1</code>. Kronicle adds
+				<code class="font-mono">/chat/completions</code>. Leave the URL and model blank to use the server defaults.
 			</p>
 
 			<div class="flex justify-end">
 				<button
 					type="submit"
 					disabled={saving}
-					class="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-sm font-medium text-paper transition-opacity hover:opacity-90 disabled:opacity-50"
+					class="primary-action"
 				>
 					{#if saving}<LoaderCircle class="size-3.5 animate-spin" />{/if}
-					Save
+					Save settings
 				</button>
 			</div>
 		</form>

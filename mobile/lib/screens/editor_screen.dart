@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
@@ -5,6 +7,7 @@ import '../api/models.dart';
 import '../state/chat_context.dart';
 import '../theme/theme.dart';
 import '../widgets/async_view.dart';
+import '../widgets/confirm_action.dart';
 import 'entity_picker.dart';
 
 /// Basic editing (Phase 2): name, type, status, summary, the Markdown prose
@@ -39,6 +42,8 @@ class _EditorScreenState extends State<EditorScreen> {
   Map<String, dynamic> _metadata = {};
 
   bool _saving = false;
+  late final Map<String, dynamic> _initialFields;
+  bool _askingToLeave = false;
 
   // Edit-mode relationships.
   List<Relationship> _relationships = [];
@@ -68,6 +73,7 @@ class _EditorScreenState extends State<EditorScreen> {
       _type = widget.createType ?? 'character';
       _status = 'draft';
     }
+    _initialFields = _body();
   }
 
   @override
@@ -100,6 +106,7 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Future<void> _loadRelationships(Entity e) async {
+    if (!mounted) return;
     setState(() => _relLoading = true);
     try {
       final detail = await ApiClient.instance.getEntity(e.id);
@@ -121,6 +128,8 @@ class _EditorScreenState extends State<EditorScreen> {
         } catch (_) {}
       }));
       if (mounted) setState(() => _relationships = detail.relationships);
+    } catch (error) {
+      _toast('Could not load relationships. $error');
     } finally {
       if (mounted) setState(() => _relLoading = false);
     }
@@ -136,24 +145,52 @@ class _EditorScreenState extends State<EditorScreen> {
           ..._metadata,
           if (_tags.isNotEmpty) 'tags': _tags,
         },
-        if (_parentId != null) 'parent_id': _parentId,
+        if (!widget.isCreate || _parentId != null) 'parent_id': _parentId,
       };
+
+  // Only send fields edited here. In particular, an explicitly cleared
+  // parent must go through as null, and untouched metadata stays untouched.
+  Map<String, dynamic> _changes() => _body()
+    ..removeWhere((key, value) => key == 'metadata'
+        ? jsonEncode(value) == jsonEncode(_initialFields[key])
+        : value == _initialFields[key]);
+
+  Future<void> _leave() async {
+    if (_saving || _askingToLeave) return;
+    if (_changes().isNotEmpty) {
+      _askingToLeave = true;
+      final discard = await confirmDestructiveAction(
+        context,
+        title: 'Discard unsaved edits?',
+        message: 'Leave this editor without saving your changes?',
+        action: 'Discard',
+      );
+      _askingToLeave = false;
+      if (!discard || !mounted) return;
+    }
+    Navigator.of(context).pop(false);
+  }
 
   Future<void> _save() async {
     if (_name.text.trim().isEmpty) {
       _toast('Give it a name first.');
       return;
     }
+    FocusScope.of(context).unfocus();
     setState(() => _saving = true);
     try {
       final api = ApiClient.instance;
       if (widget.isCreate) {
         await api.createEntity(_body());
       } else {
-        await api.updateEntity(widget.entity!.id, _body());
+        final changes = _changes();
+        if (changes.isNotEmpty) {
+          await api.updateEntity(widget.entity!.id, changes);
+        }
       }
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
+      if (!mounted) return;
       setState(() => _saving = false);
       _toast('$e');
     }
@@ -161,7 +198,7 @@ class _EditorScreenState extends State<EditorScreen> {
 
   Future<void> _pickParent() async {
     final e = await showEntityPicker(context, title: 'Choose a parent');
-    if (e != null && e.id != widget.entity?.id) {
+    if (mounted && e != null && e.id != widget.entity?.id) {
       setState(() {
         _parentId = e.id;
         _parentName = e.name;
@@ -200,6 +237,7 @@ class _EditorScreenState extends State<EditorScreen> {
         status: target.status,
         summary: target.summary,
       );
+      RefreshBus.instance.bump();
       await _loadRelationships(widget.entity!);
     } catch (e) {
       _toast('$e');
@@ -207,8 +245,21 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   Future<void> _removeRelationship(Relationship r) async {
+    final outgoing = r.sourceId == widget.entity!.id;
+    final other = _refs[outgoing ? r.targetId : r.sourceId];
+    final labels = outgoing ? relationshipLabels : relationshipInverseLabels;
+    final confirmed = await confirmDestructiveAction(
+      context,
+      title: 'Remove relationship?',
+      message: '${widget.entity!.name} · ${labels[r.type] ?? r.type} · '
+          '${other?.name ?? (outgoing ? r.targetId : r.sourceId)}\n\n'
+          'The link will be removed immediately. Both entities will remain.',
+      action: 'Remove',
+    );
+    if (!confirmed || !mounted) return;
     try {
       await ApiClient.instance.deleteRelationship(r.id);
+      RefreshBus.instance.bump();
       await _loadRelationships(widget.entity!);
     } catch (e) {
       _toast('$e');
@@ -222,7 +273,15 @@ class _EditorScreenState extends State<EditorScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope<bool>(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _leave();
+        },
+        child: AbsorbPointer(absorbing: _saving, child: _form(context)),
+      );
+
+  Widget _form(BuildContext context) {
     final colors = KronicleColors.of(context);
     return Scaffold(
       appBar: AppBar(
@@ -534,6 +593,7 @@ class _RelRow extends StatelessWidget {
         style: TextStyle(fontFamily: KronicleTheme.ui, color: colors.inkMuted),
       ),
       trailing: IconButton(
+        tooltip: 'Remove relationship',
         icon: Icon(Icons.close, size: 18, color: colors.inkFaint),
         onPressed: onRemove,
       ),

@@ -199,7 +199,7 @@
 
 	/** Fetch saved content for a proposal whose entity isn't on-route or open. */
 	async function ensureBaseline(id: string) {
-		if (editorBridge.entityId === id) return;
+		if (!/^[a-zA-Z0-9_-]+$/.test(id) || editorBridge.entityId === id) return;
 		if (routeEntity()?.id === id) return;
 		if (baselines[id] !== undefined) return;
 		baselines[id] = '';
@@ -231,7 +231,11 @@
 					.filter((t) => t !== turn)
 					.flatMap((t) => t.proposals)
 					.find((p) => p.id === refId && (p.status === 'pending' || p.status === 'failed'));
-				if (ref) void apply(ref);
+				if (ref?.tool === 'remove_relationship') {
+					toast('Review the relationship and click Remove to confirm.');
+				} else if (ref?.tool === 'update_entity' && ref.args.metadata) {
+					toast('Review the metadata and click Apply to confirm replacement.');
+				} else if (ref) void apply(ref);
 				else if (turn.proposals.some((p) => p.id === refId)) {
 					toast('The AI tried to apply its own new proposal — review it below', 'err');
 				} else toast(`No pending proposal ${refId ?? ''} to apply`, 'err');
@@ -338,7 +342,13 @@
 	 * merges into the live buffer instead, so a PUT can't clobber unsaved prose.
 	 */
 	async function apply(p: Proposal) {
-		if (p.status === 'applying' || p.status === 'applied') return;
+		if (p.status !== 'pending' && p.status !== 'failed') return;
+		// Treat model-supplied IDs as opaque identifiers, never URL paths.
+		if ((p.tool === 'update_entity' || p.tool === 'remove_relationship') &&
+			(typeof p.args.id !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(p.args.id))) {
+			toast('This proposal has an invalid ID.', 'err');
+			return;
+		}
 		p.status = 'applying';
 		try {
 			if (p.tool === 'update_entity') {
@@ -372,7 +382,7 @@
 	/** Compact arg rows for change cards — content gets the diff, not a row. */
 	function argRows(p: Proposal): [string, string][] {
 		return Object.entries(p.args)
-			.filter(([k]) => k !== 'id' && k !== 'content')
+			.filter(([k]) => (k !== 'id' || p.tool === 'remove_relationship') && k !== 'content')
 			.map(([k, v]) => [
 				k,
 				typeof v === 'string' ? v : v === null ? '—' : JSON.stringify(v)
@@ -388,7 +398,7 @@
 		<header class="flex items-center gap-2.5 border-b border-line-soft px-4 py-3">
 			<Sparkles class="size-4 shrink-0 text-accent-ink" />
 			<div class="min-w-0 flex-1">
-				<p class="text-sm font-medium text-ink">Chat</p>
+				<p class="mb-1 font-prose text-lg font-semibold tracking-tight text-ink">AI chat</p>
 				<p class="flex items-center gap-1.5 text-[0.6875rem] text-ink-faint">
 					<span
 						class="min-w-0 truncate rounded-full border border-line bg-surface px-1.5 py-px font-medium text-ink-muted"
@@ -430,17 +440,20 @@
 
 		<div bind:this={scrollEl} class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
 			{#if !turns.length}
-				<p class="m-auto max-w-[28ch] text-center text-sm text-ink-faint italic">
-					Chatting about {effective.label}. Ask for a rewrite and you'll get a diff to apply or
-					discard — clear it any time to start over.
-				</p>
+				<div class="m-auto max-w-72 text-center">
+					<Sparkles size={28} strokeWidth={1.5} class="mx-auto mb-4 text-accent-ink" />
+					<h2 class="mb-3 font-prose text-xl font-medium">What are you working on?</h2>
+					<p class="text-sm leading-relaxed text-ink-muted">
+						Ask about your vault, explore a new idea or request a rewrite. You can review proposed edits here before applying them.
+					</p>
+				</div>
 			{/if}
 
 			{#each turns as turn, i (i)}
 				{@const body = visibleText(turn.text)}
 				{#if turn.role === 'user'}
 					<div
-						class="max-w-[85%] self-end rounded-xl bg-accent-soft px-3 py-2 text-sm whitespace-pre-wrap text-ink"
+						class="max-w-[85%] wrap-anywhere self-end rounded-xl bg-accent-soft px-3 py-2 text-sm whitespace-pre-wrap text-ink"
 					>
 						{turn.text}
 					</div>
@@ -515,12 +528,15 @@
 										</div>
 									{/if}
 
+									{#if p.tool === 'update_entity' && p.args.metadata}
+										<p class="mt-2 text-xs text-status-stub">Applying this replaces all metadata, including tags.</p>
+									{/if}
 									{#if argRows(p).length}
 										<dl class="mt-2 flex flex-col gap-0.5">
 											{#each argRows(p) as [key, value] (key)}
 												<div class="flex items-baseline gap-2 text-[0.6875rem]">
 													<dt class="shrink-0 font-mono text-ink-faint">{key}</dt>
-													<dd class="min-w-0 truncate text-ink-muted">{value}</dd>
+													<dd class="min-w-0 wrap-anywhere text-ink-muted">{value}</dd>
 												</div>
 											{/each}
 										</dl>
@@ -544,12 +560,12 @@
 											type="button"
 											onclick={() => apply(p)}
 											disabled={p.status === 'applying'}
-											class="flex items-center gap-1.5 rounded-lg bg-accent px-2.5 py-1 text-xs font-medium text-paper transition-opacity hover:opacity-90 disabled:opacity-50"
+											class="primary-action min-h-9 px-3 py-1 text-xs {p.tool === 'remove_relationship' ? 'bg-status-rejected' : ''}"
 										>
 											{#if p.status === 'applying'}
 												<LoaderCircle class="size-3 animate-spin" />
 											{/if}
-											Apply
+											{p.tool === 'remove_relationship' ? 'Remove' : 'Apply'}
 										</button>
 									</div>
 								{/if}
@@ -572,8 +588,9 @@
 				bind:value={input}
 				rows="2"
 				placeholder="Ask about {effective.label}…"
+				aria-label="Message for AI chat"
 				onkeydown={(e) => {
-					if (e.key === 'Enter' && !e.shiftKey) {
+					if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
 						e.preventDefault();
 						void send();
 					}

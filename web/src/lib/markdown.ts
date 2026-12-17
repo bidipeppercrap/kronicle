@@ -16,6 +16,21 @@ function escapeHtml(s: string): string {
 		.replaceAll('"', '&quot;');
 }
 
+// Stored notes and incoming chat text both reach an HTML view. Keep Markdown
+// formatting, but render raw HTML as text and restrict URL schemes.
+function safeDestination(href: string, image = false) {
+	try {
+		const { protocol } = new URL(href, 'https://vault.invalid/');
+		return protocol === 'https:' || protocol === 'http:' || (!image && protocol === 'mailto:');
+	} catch {
+		return false;
+	}
+}
+
+function titleAttribute(title?: string | null) {
+	return title ? ` title="${escapeHtml(title)}"` : '';
+}
+
 interface WikilinkToken {
 	type: 'wikilink';
 	raw: string;
@@ -26,6 +41,19 @@ interface WikilinkToken {
 const marked = new Marked({
 	gfm: true,
 	breaks: false,
+	renderer: {
+		html: ({ text }) => escapeHtml(text),
+		link({ href, title, tokens }) {
+			const label = this.parser.parseInline(tokens);
+			if (!safeDestination(href)) return label;
+			return `<a href="${escapeHtml(href)}"${titleAttribute(title)}>${label}</a>`;
+		},
+		image({ href, title, text }) {
+			const alt = escapeHtml(text);
+			if (!safeDestination(href, true)) return alt;
+			return `<img src="${escapeHtml(href)}" alt="${alt}"${titleAttribute(title)}>`;
+		}
+	},
 	extensions: [
 		{
 			name: 'wikilink',

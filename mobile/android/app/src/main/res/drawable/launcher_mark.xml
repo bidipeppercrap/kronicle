@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- The star is a cutout, including when the launcher supplies its own tint. -->
+    <path android:fillColor="#EBC488"
+        android:pathData="M54,25a23,23 0,1 1,0 46a23,23 0,1 1,0 -46Z
+            M54,33L51,44 41,48 51,52 54,63 57,52 67,48 57,44Z
+            M41,71Q54,78 67,71L69,77a2,2 0,0 1,0 4H39a2,2 0,0 1,0 -4Z" />
+</vector>

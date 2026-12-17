@@ -295,6 +295,34 @@ describe("write tools become proposals", () => {
     expect(proposal.args.name).toBe("Mira");
   });
 
+  it("offers removal only for a known relationship and shows its endpoints", async () => {
+    const source = await create({ name: "Mira" });
+    const target = await create({ name: "Westford" });
+    const res = await req("/api/relationships", {
+      method: "POST",
+      body: JSON.stringify({ source_id: source.id, target_id: target.id, type: "resides_in" }),
+    });
+    expect(res.status).toBe(201);
+    const { id } = await res.json<{ id: string }>();
+    for (const relationship_id of ["missing", "../invalid", id]) {
+      mockDeepSeek(completion(toolCallDelta("remove_relationship", {
+        relationship_id,
+        change_summary: "Remove the link",
+      })));
+      mockDeepSeek(completion({ content: "Review the result." }));
+      const evs = await events(await chat(source.id));
+      const proposal = evs.find((e) => e.event === "proposal")?.data;
+      if (relationship_id === id) {
+        expect(proposal.args.id).toBe(id);
+        expect(proposal.summary).toContain("Mira —resides_in→ Westford");
+      } else {
+        expect(proposal).toBeUndefined();
+      }
+    }
+    const after = await req(`/api/entities/${source.id}`);
+    expect((await after.json<{ relationships: unknown[] }>()).relationships).toHaveLength(1);
+  });
+
   it("relays apply_proposal to the client without executing anything", async () => {
     const guli = await create({ name: "Guli", type: "character" });
     mockDeepSeek(

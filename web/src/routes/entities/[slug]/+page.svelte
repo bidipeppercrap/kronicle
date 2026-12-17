@@ -55,16 +55,16 @@
 	<title>{entity.name} · Kronicle</title>
 </svelte:head>
 
-<div class="relative mx-auto flex w-full max-w-6xl gap-10 px-4 py-8 sm:px-8 md:py-12">
+<div class="page-shell flex flex-col gap-10 wrap-anywhere lg:flex-row">
 	<!-- The book page -->
-	<article class="mx-auto min-w-0 max-w-[68ch] flex-1 animate-rise">
+	<article class="mx-auto min-w-0 w-full max-w-[68ch] flex-1 animate-rise">
 		<header class="mb-8">
 			<div class="mb-3 flex flex-wrap items-center gap-2 text-sm text-ink-muted">
 				<a
 					href="/entities?type={entity.type}"
 					class="flex items-center gap-1.5 transition-colors hover:text-accent-ink"
 				>
-					<TypeIcon type={entity.type} class="size-4" />
+					<TypeIcon type={entity.type} class="size-5 text-accent-ink" />
 					{TYPE_LABELS[entity.type]}
 				</a>
 				{#if data.parent}
@@ -77,7 +77,7 @@
 					<StatusBadge status={entity.status} />
 					<a
 						href="/entities/{entity.slug}/edit"
-						class="flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:border-accent hover:text-accent-ink"
+						class="primary-action min-h-9 px-3"
 					>
 						<PenLine class="size-3.5" /> Edit
 					</a>
@@ -130,7 +130,7 @@
 				<h2 class="mb-2 px-3 font-prose text-lg font-semibold text-ink">
 					{entity.type === 'story' ? 'Chapters' : 'Within'}
 				</h2>
-				<div class="flex flex-col">
+				<div class="vault-list">
 					{#each data.children as child (child.id)}
 						<EntityRow entity={child} />
 					{/each}
@@ -141,11 +141,11 @@
 
 	<!-- Recessed chrome: the margin notes -->
 	{#if sidebarOpen}
-		<aside class="hidden w-64 shrink-0 lg:block">
-			<div class="sticky top-8 flex flex-col gap-7 text-sm">
+		<aside class="w-full shrink-0 border-t border-line pt-6 lg:w-60 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6 xl:w-72">
+			<div class="grid min-w-0 grid-cols-1 content-start gap-7 text-sm sm:grid-cols-2 lg:grid-cols-1">
 				<!-- Status: the triage loop, one click away -->
 				<section>
-					<h3 class="mb-2 text-[0.6875rem] font-medium tracking-wider text-ink-faint uppercase">
+					<h3 class="mb-2 eyebrow">
 						Status
 					</h3>
 					<form
@@ -154,6 +154,7 @@
 						use:enhance={() =>
 							async ({ result, update }) => {
 								if (result.type === 'success') toast('Status updated');
+								else if (result.type === 'failure') toast(String(result.data?.error ?? 'Could not change status.'), 'err');
 								await update();
 							}}
 						class="grid grid-cols-2 gap-1.5"
@@ -177,20 +178,20 @@
 
 				{#if metaEntries.length}
 					<section>
-						<h3 class="mb-2 text-[0.6875rem] font-medium tracking-wider text-ink-faint uppercase">
+						<h3 class="mb-2 eyebrow">
 							Details
 						</h3>
 						<dl class="flex flex-col gap-1.5">
 							{#each metaEntries as [key, value] (key)}
-								<div class="flex items-baseline justify-between gap-3">
-									<dt class="text-ink-faint">{metaLabel(key)}</dt>
-									<dd class="text-right text-ink">
+								<div class="flex min-w-0 items-baseline justify-between gap-3">
+									<dt class="max-w-28 text-ink-faint">{metaLabel(key)}</dt>
+									<dd class="min-w-0 text-right text-ink">
 										{#if key === 'era' && typeof value === 'string'}
 											<a href="/entities/{value}" class="text-accent-ink hover:underline">
 												{value.replaceAll('-', ' ')}
 											</a>
 										{:else}
-											{String(value)}
+											{typeof value === 'object' ? JSON.stringify(value) : String(value)}
 										{/if}
 									</dd>
 								</div>
@@ -201,11 +202,11 @@
 
 				{#if tags.length}
 					<section>
-						<h3 class="mb-2 text-[0.6875rem] font-medium tracking-wider text-ink-faint uppercase">
+						<h3 class="mb-2 eyebrow">
 							Tags
 						</h3>
 						<div class="flex flex-wrap gap-1.5">
-							{#each tags as tag (tag)}
+							{#each tags as tag}
 								<a
 									href="/entities?tag={encodeURIComponent(tag)}"
 									class="rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs text-ink-muted transition-colors hover:border-accent hover:text-accent-ink"
@@ -219,7 +220,7 @@
 
 				{#if entity.relationships.length}
 					<section>
-						<h3 class="mb-2 text-[0.6875rem] font-medium tracking-wider text-ink-faint uppercase">
+						<h3 class="mb-2 eyebrow">
 							Relationships
 						</h3>
 						<ul class="flex flex-col gap-1.5">
@@ -248,7 +249,7 @@
 
 				{#if data.backlinks.length}
 					<section>
-						<h3 class="mb-2 text-[0.6875rem] font-medium tracking-wider text-ink-faint uppercase">
+						<h3 class="mb-2 eyebrow">
 							Mentioned in
 						</h3>
 						<ul class="flex flex-col gap-1.5">
@@ -266,7 +267,7 @@
 
 				{#if entity.media.length}
 					<section>
-						<h3 class="mb-2 text-[0.6875rem] font-medium tracking-wider text-ink-faint uppercase">
+						<h3 class="mb-2 eyebrow">
 							Media
 						</h3>
 						<div class="grid grid-cols-2 gap-2">

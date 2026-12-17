@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show TextInputFormatter;
 import 'package:flutter_markdown/flutter_markdown.dart';
 
 import '../theme/theme.dart';
@@ -308,6 +309,7 @@ class _ChatPanelState extends State<ChatPanel> {
 
   Widget _proposalCard(BuildContext context, KronicleColors colors, Proposal p) {
     final discarded = p.status == ProposalStatus.discarded;
+    final removal = p.tool == 'remove_relationship';
     final actionable = p.status == ProposalStatus.pending ||
         p.status == ProposalStatus.failed ||
         p.status == ProposalStatus.applying;
@@ -326,8 +328,9 @@ class _ChatPanelState extends State<ChatPanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -343,21 +346,16 @@ class _ChatPanelState extends State<ChatPanel> {
                           fontWeight: FontWeight.w600,
                           color: colors.accentInk)),
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(p.summary,
-                      style: TextStyle(
-                          fontFamily: KronicleTheme.ui,
-                          fontSize: 12.5,
-                          height: 1.4,
-                          color: Theme.of(context).colorScheme.onSurface)),
-                ),
                 _statusBadge(colors, p.status),
               ],
             ),
+            const SizedBox(height: 6),
+            Text(p.summary, style: const TextStyle(fontSize: 13, height: 1.45)),
             if (actionable) ...[
               if (p.tool == 'update_entity' && content is String)
                 _diffView(context, colors, p.args['id'] as String? ?? '', content),
+              if (p.tool == 'update_entity' && p.args['metadata'] != null)
+                const Text('Applying this replaces all metadata, including tags.'),
               ..._argRows(context, colors, p),
               if (p.tool == 'create_entity' && content is String && content.isNotEmpty)
                 Padding(
@@ -372,8 +370,11 @@ class _ChatPanelState extends State<ChatPanel> {
                           color: colors.inkMuted)),
                 ),
               const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 6,
                 children: [
                   TextButton(
                     onPressed: p.status == ProposalStatus.applying
@@ -382,8 +383,10 @@ class _ChatPanelState extends State<ChatPanel> {
                     style: TextButton.styleFrom(foregroundColor: colors.inkMuted),
                     child: const Text('Discard'),
                   ),
-                  const SizedBox(width: 6),
                   FilledButton(
+                    style: removal
+                        ? FilledButton.styleFrom(backgroundColor: colors.rejected)
+                        : null,
                     onPressed:
                         p.status == ProposalStatus.applying ? null : () => c.apply(p),
                     child: p.status == ProposalStatus.applying
@@ -391,9 +394,10 @@ class _ChatPanelState extends State<ChatPanel> {
                             width: 14,
                             height: 14,
                             child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Text('Apply'),
+                        : Text(removal ? 'Remove' : 'Apply'),
                   ),
                 ],
+                ),
               ),
             ],
           ],
@@ -439,7 +443,9 @@ class _ChatPanelState extends State<ChatPanel> {
   List<Widget> _argRows(BuildContext context, KronicleColors colors, Proposal p) {
     final rows = <Widget>[];
     p.args.forEach((k, v) {
-      if (k == 'id' || k == 'content') return;
+      if ((k == 'id' && p.tool != 'remove_relationship') || k == 'content') {
+        return;
+      }
       final value = v == null ? '—' : (v is String ? v : v.toString());
       rows.add(Padding(
         padding: const EdgeInsets.only(top: 3),
@@ -453,8 +459,6 @@ class _ChatPanelState extends State<ChatPanel> {
                     color: colors.inkFaint)),
             Expanded(
               child: Text(value,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                       fontFamily: KronicleTheme.ui,
                       fontSize: 11.5,

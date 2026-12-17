@@ -1,6 +1,7 @@
 import { drizzle } from "drizzle-orm/d1";
 import { type Zippable, strToU8, zipSync } from "fflate";
 import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
 import {
   entities,
   entityRevisions,
@@ -28,21 +29,27 @@ const app = new Hono<{ Bindings: Bindings }>();
 app.get("/export", async (c) => {
   const db = drizzle(c.env.DB);
 
-  const entityRows = await db.select().from(entities).all();
-  const relRows = await db.select().from(relationships).all();
-  const revRows = await db.select().from(entityRevisions).all();
-  const mediaRows = await db.select().from(media).all();
-  const settingRows = await db.select().from(settings).all();
+  // Read a single snapshot so concurrent edits cannot leave dangling references.
+  const [entityRows, relRows, revRows, mediaRows, settingRows] = await db.batch([
+    db.select().from(entities),
+    db.select().from(relationships),
+    db.select().from(entityRevisions),
+    db.select().from(media),
+    db.select().from(settings),
+  ]);
 
   const files: Zippable = {};
   const slugById = new Map(entityRows.map((e) => [e.id, e.slug]));
 
-  // Pull every media object from R2 first, so the manifest only lists files we
-  // actually managed to bundle (a missing R2 object is skipped, not fatal).
+  // An archive silently missing media would look like a complete restore point.
   const mediaManifest: ManifestMedia[] = [];
   for (const m of mediaRows) {
     const object = await c.env.MEDIA.get(m.r2_key);
-    if (!object) continue;
+    if (!object?.size) {
+      throw new HTTPException(409, {
+        message: `Cannot create a complete backup. Media file ${m.id} is missing or empty.`,
+      });
+    }
     files[m.r2_key] = new Uint8Array(await object.arrayBuffer());
     mediaManifest.push({
       ...m,

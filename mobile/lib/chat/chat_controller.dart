@@ -210,7 +210,7 @@ class ChatController extends ChangeNotifier {
 
     try {
       final res = await ApiClient.instance.chatStream({
-        'entity_id': entityId,
+        'entity_id': ?entityId,
         'messages': history,
       });
       if (res.statusCode != 200) {
@@ -295,7 +295,12 @@ class ChatController extends ChangeNotifier {
               }
             }
           }
-          if (ref != null) {
+          if (ref?.tool == 'remove_relationship') {
+            // A model-generated tool call cannot consent to a deletion.
+            toast?.call('Review the relationship and tap Remove to confirm.');
+          } else if (ref?.tool == 'update_entity' && ref?.args['metadata'] != null) {
+            toast?.call('Review the metadata and tap Apply to confirm replacement.');
+          } else if (ref != null) {
             apply(ref);
           } else if (turn.proposals.any((p) => p.id == refId)) {
             toast?.call(
@@ -328,8 +333,7 @@ class ChatController extends ChangeNotifier {
   /// (DESIGN.md). The exception: an update to the entity open in the editor
   /// merges into its live buffer instead, so a PUT can't clobber unsaved prose.
   Future<void> apply(Proposal p) async {
-    if (p.status == ProposalStatus.applying ||
-        p.status == ProposalStatus.applied) {
+    if (p.status != ProposalStatus.pending && p.status != ProposalStatus.failed) {
       return;
     }
     p.status = ProposalStatus.applying;

@@ -18,17 +18,33 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _index = 0;
 
-  static const _tabs = [
-    HomeScreen(),
-    ListScreen(),
-    TimelineScreen(),
-    SearchScreen(),
-  ];
+  String? _browseStatus;
+  int _browseRequest = 0;
+
+  // A counter on Home opens a clean list. Normal tab changes preserve filters.
+  void _browse(String? status) {
+    setState(() {
+      _index = 1;
+      _browseStatus = status;
+      _browseRequest++;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(index: _index, children: _tabs),
+      body: IndexedStack(
+        index: _index,
+        children: [
+          HomeScreen(onBrowse: _browse),
+          ListScreen(
+            key: ValueKey(_browseRequest),
+            initialStatus: _browseStatus,
+          ),
+          const TimelineScreen(),
+          const SearchScreen(),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),

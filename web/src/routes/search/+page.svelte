@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { onDestroy } from 'svelte';
 	import EntityRow from '$lib/components/EntityRow.svelte';
 	import TypeIcon from '$lib/components/TypeIcon.svelte';
 	import { ENTITY_TYPES, TYPE_PLURALS, type Entity, type EntityType } from '$lib/types';
@@ -8,10 +9,8 @@
 
 	let { data }: { data: PageData } = $props();
 
-	let query = $state(data.q);
-	$effect(() => {
-		query = data.q;
-	});
+	let query = $derived(data.q);
+	onDestroy(() => clearTimeout(searchTimer));
 
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -39,13 +38,14 @@
 	<title>{data.q ? `“${data.q}” · ` : ''}Search · Kronicle</title>
 </svelte:head>
 
-<div class="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 md:py-12">
-	<form
+<div class="page-shell max-w-5xl">
+	<h1 class="page-title mb-6">Search</h1>
+	<form action="/search" method="GET"
 		onsubmit={(e) => {
 			e.preventDefault();
 			navigate();
 		}}
-		class="flex items-center gap-3 rounded-xl border border-line bg-surface px-4 shadow-sm focus-within:border-accent"
+		class="flex items-center gap-3 rounded-xl border border-line bg-surface px-3 focus-within:border-accent"
 	>
 		<Search class="size-5 shrink-0 text-ink-faint" />
 		<!-- svelte-ignore a11y_autofocus -->
@@ -53,12 +53,14 @@
 			bind:value={query}
 			oninput={onInput}
 			autofocus
-			placeholder="Search names, summaries, and prose…"
+			name="q"
+			aria-label="Search the vault"
+			placeholder="Search your vault…"
 			class="min-w-0 flex-1 bg-transparent py-4 font-prose text-lg text-ink outline-none placeholder:text-ink-faint"
 		/>
 		<button
 			type="submit"
-			class="my-2 shrink-0 rounded-lg bg-accent px-3.5 py-2 text-sm font-medium text-paper transition-opacity hover:opacity-90"
+			class="primary-action my-2 shrink-0"
 		>
 			Search
 		</button>
@@ -78,7 +80,7 @@
 					{TYPE_PLURALS[group.type]}
 					<span class="text-ink-faint/70">· {group.items.length}</span>
 				</h2>
-				<div class="flex flex-col">
+				<div class="vault-list">
 					{#each group.items as entity (entity.id)}
 						<EntityRow {entity} showType={false} />
 					{/each}
@@ -90,5 +92,7 @@
 				<p class="mt-1 text-sm text-ink-faint">Search looks across names, summaries, and full prose.</p>
 			</div>
 		{/each}
+	{:else}
+		<p class="mt-4 text-sm text-ink-muted">Search across names, summaries and full text. Results are grouped by entity type.</p>
 	{/if}
 </div>

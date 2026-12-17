@@ -28,19 +28,19 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
-  # Bundled as APK assets (DESIGN.md): the same three SIL OFL fonts as web,
-  # no google_fonts package, no Google requests at runtime. Literata and Inter
-  # are variable fonts (one file, Flutter interpolates weight); iA Writer
-  # Quattro ships static cuts.
+  assets:
+    - assets/fonts/OFL.txt
+
+  # Match the web app with bundled variable fonts and static Quattro cuts.
   fonts:
-    - family: Literata
+    - family: Source Serif 4
       fonts:
-        - asset: assets/fonts/Literata.ttf
-        - asset: assets/fonts/Literata-Italic.ttf
+        - asset: assets/fonts/SourceSerif4.ttf
+        - asset: assets/fonts/SourceSerif4-Italic.ttf
           style: italic
-    - family: Inter
+    - family: Public Sans
       fonts:
-        - asset: assets/fonts/Inter.ttf
+        - asset: assets/fonts/PublicSans.ttf
     - family: iA Writer Quattro
       fonts:
         - asset: assets/fonts/iAWriterQuattroS-Regular.ttf

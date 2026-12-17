@@ -1,3 +1,7 @@
+import { z } from "zod";
+import { ENTITY_TYPES, RELATIONSHIP_TYPES, STATUSES } from "../db/schema";
+import { SLUG_PATTERN } from "./slug";
+
 /**
  * Shared types and helpers for the export/import round-trip (DESIGN.md,
  * "Export (Portability)"). The zip carries two payloads for two audiences:
@@ -12,57 +16,49 @@
 
 export const BACKUP_VERSION = 1;
 
-export interface ManifestEntity {
-  id: string;
-  slug: string;
-  type: string;
-  parent_id: string | null;
-  name: string;
-  status: string;
-  summary: string;
-  content: string;
-  metadata: Record<string, unknown>;
-  created_at: string;
-  updated_at: string;
-}
+// Keep the exported shape and the preflight validator in sync. Missing fields
+// must not silently become empty prose or empty collections during a restore.
+const id = z.string().regex(/^[A-Za-z0-9_-]+$/);
+const timestamp = z.string().datetime({ offset: true });
+const row = z.object({ id, created_at: timestamp });
+export const manifestSchema = z.object({
+  version: z.literal(BACKUP_VERSION),
+  exported_at: timestamp,
+  entities: z.array(row.extend({
+    slug: z.string().regex(SLUG_PATTERN),
+    type: z.enum(ENTITY_TYPES),
+    parent_id: id.nullable(),
+    name: z.string().regex(/\S/),
+    status: z.enum(STATUSES),
+    summary: z.string(),
+    content: z.string(),
+    metadata: z.record(z.unknown()),
+    updated_at: timestamp,
+  })),
+  relationships: z.array(row.extend({
+    source_id: id,
+    target_id: id,
+    type: z.string().refine((t) => RELATIONSHIP_TYPES.some((type) => type === t)),
+    label: z.string().nullable(),
+    metadata: z.record(z.unknown()),
+  })),
+  revisions: z.array(row.extend({
+    entity_id: id,
+    content: z.string(),
+  })),
+  media: z.array(row.extend({
+    entity_id: id,
+    r2_key: z.string().regex(/^media\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/),
+    media_type: z.string().min(1),
+    alt_text: z.string().nullable(),
+    content_type: z.string().nullable(),
+  })),
+  settings: z.record(z.string()),
+});
 
-export interface ManifestRelationship {
-  id: string;
-  source_id: string;
-  target_id: string;
-  type: string;
-  label: string | null;
-  metadata: Record<string, unknown>;
-  created_at: string;
-}
-
-export interface ManifestRevision {
-  id: string;
-  entity_id: string;
-  content: string;
-  created_at: string;
-}
-
-export interface ManifestMedia {
-  id: string;
-  entity_id: string;
-  r2_key: string;
-  media_type: string;
-  alt_text: string | null;
-  created_at: string;
-  /** Captured from R2 at export time so import can restore the right type. */
-  content_type: string | null;
-}
-
-export interface Manifest {
-  version: number;
-  exported_at: string;
-  entities: ManifestEntity[];
-  relationships: ManifestRelationship[];
-  revisions: ManifestRevision[];
-  media: ManifestMedia[];
-  settings: Record<string, string>;
-}
+export type Manifest = z.infer<typeof manifestSchema>;
+export type ManifestEntity = Manifest["entities"][number];
+export type ManifestMedia = Manifest["media"][number];
 
 // JSON scalars/arrays are valid YAML flow scalars, so JSON.stringify gives us a
 // correctly quoted-and-escaped frontmatter value for free — no YAML lib needed.

@@ -1,28 +1,4 @@
-import {
-	BookMarked,
-	FileText,
-	MapPin,
-	Milestone,
-	PawPrint,
-	ScrollText,
-	Shield,
-	Sparkles,
-	User,
-	type Icon as IconType
-} from '@lucide/svelte';
 import type { EntityType, Status } from './types';
-
-export const TYPE_ICONS: Record<EntityType, typeof IconType> = {
-	character: User,
-	creature: PawPrint,
-	location: MapPin,
-	faction: Shield,
-	lore: ScrollText,
-	story: BookMarked,
-	chapter: FileText,
-	event: Milestone,
-	ability: Sparkles
-};
 
 /** Tailwind classes per status — colors defined in app.css. */
 export const STATUS_TEXT: Record<Status, string> = {
@@ -33,10 +9,10 @@ export const STATUS_TEXT: Record<Status, string> = {
 };
 
 export const STATUS_BADGE: Record<Status, string> = {
-	stub: 'text-status-stub border-status-stub/40 bg-status-stub/10',
-	draft: 'text-status-draft border-status-draft/40 bg-status-draft/10',
-	canon: 'text-status-canon border-status-canon/40 bg-status-canon/10',
-	rejected: 'text-status-rejected border-status-rejected/40 bg-status-rejected/10'
+	stub: 'text-status-stub bg-status-stub/10',
+	draft: 'text-status-draft bg-status-draft/10',
+	canon: 'text-status-canon bg-status-canon/10',
+	rejected: 'text-status-rejected bg-status-rejected/10'
 };
 
 /** Conventional metadata fields per type (DESIGN.md) — offered as quick-add chips. */

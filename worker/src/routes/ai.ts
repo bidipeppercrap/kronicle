@@ -237,7 +237,7 @@ const addRelArgs = z.object({
 });
 const removeRelArgs = z.object({
   change_summary: z.string().min(1),
-  relationship_id: z.string(),
+  relationship_id: z.string().regex(/^[A-Za-z0-9_-]+$/),
 });
 const applyArgs = z.object({ proposal_id: z.string() });
 
@@ -478,7 +478,18 @@ async function buildProposal(
   }
   // remove_relationship
   const a = removeRelArgs.parse(rawArgs);
-  return { summary: a.change_summary, args: { id: a.relationship_id } };
+  // Clients use this value in a DELETE URL. Only issue a real relationship
+  // ID and identify the stored endpoints on the confirmation card.
+  const rel = await db.select().from(relationships)
+    .where(eq(relationships.id, a.relationship_id)).get();
+  if (!rel) throw new Error("Relationship not found");
+  const endpoints = await db.select({ id: entities.id, name: entities.name })
+    .from(entities).where(inArray(entities.id, [rel.source_id, rel.target_id])).all();
+  const names = new Map(endpoints.map((e) => [e.id, e.name]));
+  return {
+    summary: `${names.get(rel.source_id)} —${rel.type}→ ${names.get(rel.target_id)}. ${a.change_summary}`,
+    args: { id: rel.id },
+  };
 }
 
 const READ_TOOLS = new Set(["get_entity", "search_entities", "list_entities"]);
@@ -547,7 +558,7 @@ async function runTool(
           args: { id: a.proposal_id },
         }),
       });
-      return `Relayed — the client is applying ${a.proposal_id} now on the writer's instruction.`;
+      return `Relayed ${a.proposal_id} to the client. The writer must click to confirm relationship removals and metadata replacements. Do not claim a change was saved.`;
     }
 
     return `Error: unknown tool "${name}".`;

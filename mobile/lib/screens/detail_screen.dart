@@ -6,6 +6,7 @@ import '../nav.dart';
 import '../state/chat_context.dart';
 import '../theme/theme.dart';
 import '../widgets/async_view.dart';
+import '../widgets/confirm_action.dart';
 import '../widgets/entity_markdown.dart';
 import '../widgets/entity_tile.dart';
 import '../widgets/status_chip.dart';
@@ -63,11 +64,13 @@ class _DetailScreenState extends State<DetailScreen> {
     final entity = await api.getEntity(widget.idOrSlug);
 
     // Tell the chat what's in focus (DESIGN.md route-aware chat).
-    final focus = ChatFocus.fromEntity(entity);
-    if (_focusKey == null) {
-      _focusKey = ChatContextModel.instance.push(focus);
-    } else {
-      ChatContextModel.instance.update(_focusKey!, focus);
+    if (mounted) {
+      final focus = ChatFocus.fromEntity(entity);
+      if (_focusKey == null) {
+        _focusKey = ChatContextModel.instance.push(focus);
+      } else {
+        ChatContextModel.instance.update(_focusKey!, focus);
+      }
     }
 
     final counterpartIds = <String>{};
@@ -112,40 +115,27 @@ class _DetailScreenState extends State<DetailScreen> {
   Future<void> _setStatus(EntityDetail e, String status) async {
     try {
       await ApiClient.instance.updateEntity(e.id, {'status': status});
-      _reload();
+      RefreshBus.instance.bump();
     } catch (err) {
       _toast('$err');
     }
   }
 
   Future<void> _delete(EntityDetail e) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Delete ${e.name}?'),
-        content: const Text(
-          'This removes the entity, its relationships, and media. '
-          'Prose is gone for good.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: KronicleColors.of(context).rejected,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+    final ok = await confirmDestructiveAction(
+      context,
+      title: 'Delete ${e.name}?',
+      message: 'This permanently deletes its prose, revision history, '
+          'relationships and media.',
+      action: 'Delete',
     );
-    if (ok != true) return;
+    if (!ok || !mounted) return;
     try {
       await ApiClient.instance.deleteEntity(e.id);
+      // Stop the deleted view refetching a record that no longer exists.
+      RefreshBus.instance.removeListener(_onExternalChange);
       if (mounted) Navigator.of(context).pop();
+      RefreshBus.instance.bump();
     } catch (err) {
       _toast('$err');
     }
@@ -166,7 +156,9 @@ class _DetailScreenState extends State<DetailScreen> {
         builder: (data) => _DetailBody(
           data: data,
           onEdit: () async {
-            if (await openEditor(data.entity) == true) _reload();
+            if (await openEditor(data.entity) == true) {
+              RefreshBus.instance.bump();
+            }
           },
           onSetStatus: (s) => _setStatus(data.entity, s),
           onDelete: () => _delete(data.entity),

@@ -110,22 +110,21 @@ class SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = KronicleColors.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Row(
         children: [
-          Text(
-            text.toUpperCase(),
-            style: TextStyle(
-              fontFamily: KronicleTheme.ui,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.8,
-              color: colors.inkFaint,
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                fontFamily: KronicleTheme.prose,
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
-          if (trailing != null) ...[const Spacer(), trailing!],
+          ?trailing,
         ],
       ),
     );

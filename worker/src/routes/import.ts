@@ -11,7 +11,7 @@ import {
   relationships,
   settings,
 } from "../db/schema";
-import type { Manifest } from "../lib/backup";
+import { manifestSchema, type Manifest } from "../lib/backup";
 import { AI_SETTING_KEYS } from "../lib/settings";
 import { now } from "../lib/util";
 import type { Bindings } from "../types";
@@ -22,10 +22,61 @@ function bad(message: string): never {
   throw new HTTPException(400, { message });
 }
 
+function unique(values: string[], label: string) {
+  const set = new Set(values);
+  if (set.size !== values.length) bad(`Duplicate ${label} in backup`);
+  return set;
+}
+
+/** Check the complete archive before writing to either store. */
+function readManifest(files: Unzipped): Manifest {
+  const bytes = files["kronicle.json"];
+  if (!bytes) bad("Zip is missing kronicle.json");
+  let raw: unknown;
+  try {
+    raw = JSON.parse(strFromU8(bytes));
+  } catch {
+    bad("kronicle.json is not valid JSON");
+  }
+  const parsed = manifestSchema.safeParse(raw);
+  if (!parsed.success) {
+    const field = parsed.error.issues[0].path.join(".") || "manifest";
+    bad(`Incomplete or invalid backup (${field})`);
+  }
+
+  const { entities, relationships, revisions, media } = parsed.data;
+  const ids = unique(entities.map((e) => e.id), "entity ID");
+  unique(entities.map((e) => e.slug), "slug");
+  unique(relationships.map((r) => r.id), "relationship ID");
+  unique(
+    relationships.map((r) => [r.source_id, r.target_id, r.type].join("/")),
+    "relationship"
+  );
+  unique(revisions.map((r) => r.id), "revision ID");
+  unique(media.map((m) => m.id), "media ID");
+  unique(media.map((m) => m.r2_key), "media file");
+  for (const e of entities) {
+    if (e.parent_id && (!ids.has(e.parent_id) || e.id === e.parent_id)) {
+      bad("Invalid parent in backup");
+    }
+  }
+  for (const r of relationships) {
+    if (!ids.has(r.source_id) || !ids.has(r.target_id)) bad("Invalid relationship in backup");
+  }
+  for (const r of revisions) {
+    if (!ids.has(r.entity_id)) bad("Invalid revision in backup");
+  }
+  for (const m of media) {
+    if (!ids.has(m.entity_id)) bad("Invalid media reference in backup");
+    if (!files[m.r2_key]?.length) bad("Backup contains missing or empty media");
+  }
+  return parsed.data;
+}
+
 /**
  * POST /api/import?replace=true — restore a kronicle export zip into D1 + R2.
- * Driven entirely by kronicle.json (the Markdown files are ignored). Refuses to
- * touch a non-empty vault unless ?replace=true, which wipes first.
+ * A replacement switches to staged files in a single D1 transaction. It never
+ * overwrites or removes R2 objects that the current vault may still depend on.
  */
 app.post("/import", async (c) => {
   const db = drizzle(c.env.DB);
@@ -37,7 +88,7 @@ app.post("/import", async (c) => {
   if (contentType.includes("multipart/form-data")) {
     const form = await c.req.parseBody();
     if (!(form.file instanceof File)) bad("Multipart field 'file' is required");
-    bytes = new Uint8Array(await (form.file as File).arrayBuffer());
+    bytes = new Uint8Array(await form.file.arrayBuffer());
   } else {
     bytes = new Uint8Array(await c.req.arrayBuffer());
   }
@@ -45,20 +96,18 @@ app.post("/import", async (c) => {
 
   let unzipped: Unzipped;
   try {
-    unzipped = unzipSync(bytes);
+    unzipped = unzipSync(bytes, {
+      // Markdown is a convenience copy. Only expand the restore payload.
+      filter: ({ name }) => name === "kronicle.json" || name.startsWith("media/"),
+    });
   } catch {
     bad("Not a valid zip file");
   }
 
-  const manifestBytes = unzipped!["kronicle.json"];
-  if (!manifestBytes) bad("Zip is missing kronicle.json");
-  let manifest: Manifest;
-  try {
-    manifest = JSON.parse(strFromU8(manifestBytes));
-  } catch {
-    bad("kronicle.json is not valid JSON");
+  const manifest = readManifest(unzipped);
+  if (replace && !manifest.entities.length) {
+    bad("Cannot replace the vault with an empty backup");
   }
-  if (!Array.isArray(manifest!.entities)) bad("kronicle.json is malformed");
 
   const existing = await db.select({ n: count() }).from(entities).get();
   if ((existing?.n ?? 0) > 0 && !replace) {
@@ -67,47 +116,27 @@ app.post("/import", async (c) => {
     });
   }
 
+  // Queue the deletes without executing them. Any staging failure leaves D1
+  // untouched, and a failed insert in the batch rolls back the entire swap.
+  const stmts: BatchItem<"sqlite">[] = [];
   if (replace) {
-    const existingMedia = await db.select({ r2_key: media.r2_key }).from(media).all();
-    if (existingMedia.length) {
-      await c.env.MEDIA.delete(existingMedia.map((m) => m.r2_key));
-    }
-    await db.batch([
+    stmts.push(
       db.delete(relationships),
       db.delete(media),
       db.delete(entityRevisions),
       db.delete(entities),
-    ]);
+    );
   }
-
-  // Restore media blobs to R2 before the DB rows that reference them.
-  for (const m of manifest!.media ?? []) {
-    const blob = unzipped![m.r2_key];
-    if (!blob) continue; // row kept; file just absent (export already skips gaps)
-    await c.env.MEDIA.put(m.r2_key, blob, {
-      httpMetadata: { contentType: m.content_type ?? "application/octet-stream" },
-    });
-  }
-
-  const stmts: BatchItem<"sqlite">[] = [];
 
   // Insert entities with parent_id cleared, then re-link in a second pass — this
   // sidesteps any self-referential FK ordering issue regardless of array order.
   const relink: BatchItem<"sqlite">[] = [];
-  for (const e of manifest!.entities) {
+  for (const e of manifest.entities) {
     stmts.push(
       db.insert(entities).values({
-        id: e.id,
-        slug: e.slug,
-        type: e.type as never,
+        ...e,
         parent_id: null,
-        name: e.name,
-        status: e.status as never,
-        summary: e.summary ?? "",
-        content: e.content ?? "",
-        metadata: JSON.stringify(e.metadata ?? {}),
-        created_at: e.created_at,
-        updated_at: e.updated_at,
+        metadata: JSON.stringify(e.metadata),
       })
     );
     if (e.parent_id) {
@@ -121,43 +150,30 @@ app.post("/import", async (c) => {
   }
   stmts.push(...relink);
 
-  for (const r of manifest!.relationships ?? []) {
+  for (const r of manifest.relationships) {
     stmts.push(
       db.insert(relationships).values({
-        id: r.id,
-        source_id: r.source_id,
-        target_id: r.target_id,
-        type: r.type,
-        label: r.label ?? null,
-        metadata: JSON.stringify(r.metadata ?? {}),
-        created_at: r.created_at,
+        ...r,
+        metadata: JSON.stringify(r.metadata),
       })
     );
   }
-  for (const rev of manifest!.revisions ?? []) {
-    stmts.push(
-      db.insert(entityRevisions).values({
-        id: rev.id,
-        entity_id: rev.entity_id,
-        content: rev.content,
-        created_at: rev.created_at,
-      })
-    );
+  for (const rev of manifest.revisions) {
+    stmts.push(db.insert(entityRevisions).values(rev));
   }
-  for (const m of manifest!.media ?? []) {
-    stmts.push(
-      db.insert(media).values({
-        id: m.id,
-        entity_id: m.entity_id,
-        r2_key: m.r2_key,
-        media_type: m.media_type,
-        alt_text: m.alt_text ?? null,
-        created_at: m.created_at,
-      })
-    );
+  // Archive keys can match live files. Stage every blob under a fresh key and
+  // keep previous objects for recovery, even after a successful replacement.
+  for (const { r2_key, content_type, ...row } of manifest.media) {
+    const key = `media/${crypto.randomUUID()}/${r2_key.split("/").pop()}`;
+    const staged = await c.env.MEDIA.put(key, unzipped[r2_key], {
+      onlyIf: new Headers({ "If-None-Match": "*" }),
+      httpMetadata: { contentType: content_type ?? "application/octet-stream" },
+    });
+    if (!staged) throw new HTTPException(500, { message: "Could not stage backup media" });
+    stmts.push(db.insert(media).values({ ...row, r2_key: key }));
   }
   const ts = now();
-  for (const [key, value] of Object.entries(manifest!.settings ?? {})) {
+  for (const [key, value] of Object.entries(manifest.settings)) {
     if (key === AI_SETTING_KEYS.apiKey) continue; // never import a secret key
     stmts.push(
       db
@@ -173,10 +189,10 @@ app.post("/import", async (c) => {
 
   return c.json({
     imported: {
-      entities: manifest!.entities.length,
-      relationships: (manifest!.relationships ?? []).length,
-      revisions: (manifest!.revisions ?? []).length,
-      media: (manifest!.media ?? []).length,
+      entities: manifest.entities.length,
+      relationships: manifest.relationships.length,
+      revisions: manifest.revisions.length,
+      media: manifest.media.length,
     },
   });
 });

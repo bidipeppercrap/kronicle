@@ -11,6 +11,7 @@ Future<bool> showQuickCapture(BuildContext context) async {
   final result = await showModalBottomSheet<bool>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: true,
     backgroundColor: Theme.of(context).colorScheme.surface,
     builder: (_) => const _QuickCaptureSheet(),
@@ -28,20 +29,26 @@ class _QuickCaptureSheet extends StatefulWidget {
 class _QuickCaptureSheetState extends State<_QuickCaptureSheet> {
   final _name = TextEditingController();
   final _note = TextEditingController();
+  final _noteFocus = FocusNode();
   bool _noteOpen = false;
   bool _saving = false;
+  String? _error;
 
   @override
   void dispose() {
     _name.dispose();
     _note.dispose();
+    _noteFocus.dispose();
     super.dispose();
   }
 
   Future<void> _capture() async {
     final name = _name.text.trim();
     if (name.isEmpty || _saving) return;
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
     try {
       final note = _note.text.trim();
       await ApiClient.instance.createEntity({
@@ -50,87 +57,112 @@ class _QuickCaptureSheetState extends State<_QuickCaptureSheet> {
       });
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
-      setState(() => _saving = false);
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
-      }
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = 'Could not capture this idea. $e';
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = KronicleColors.of(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        20,
-        4,
-        20,
-        20 + MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Capture an idea',
-            style: TextStyle(
-              fontFamily: KronicleTheme.ui,
-              fontSize: 17,
-              fontWeight: FontWeight.w600,
-              color: Theme.of(context).colorScheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _name,
-            autofocus: true,
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => _capture(),
-            decoration: const InputDecoration(hintText: 'Name'),
-            style: const TextStyle(fontFamily: KronicleTheme.ui),
-          ),
-          if (_noteOpen) ...[
-            const SizedBox(height: 10),
-            TextField(
-              controller: _note,
-              maxLines: 3,
-              decoration: const InputDecoration(hintText: 'A note (optional)'),
-              style: const TextStyle(fontFamily: KronicleTheme.ui),
-            ),
-          ],
-          const SizedBox(height: 12),
-          Row(
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (!_noteOpen)
-                TextButton.icon(
-                  onPressed: () => setState(() => _noteOpen = true),
-                  icon: const Icon(Icons.notes, size: 16),
-                  label: const Text('Add a note'),
-                  style: TextButton.styleFrom(foregroundColor: colors.inkMuted),
+              const Text(
+                'Capture an idea',
+                style: TextStyle(
+                  fontFamily: KronicleTheme.prose,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w600,
                 ),
-              const Spacer(),
-              FilledButton(
-                onPressed: _saving ? null : _capture,
-                child: _saving
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('Capture'),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Save a stub now and fill in the details later.',
+                style: TextStyle(fontSize: 13, color: colors.inkMuted),
+              ),
+              const SizedBox(height: 20),
+              TextField(
+                controller: _name,
+                autofocus: true,
+                readOnly: _saving,
+                textCapitalization: TextCapitalization.sentences,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _capture(),
+                decoration: const InputDecoration(
+                  labelText: 'Name your idea',
+                  prefixIcon: Icon(Icons.edit_outlined, size: 20),
+                ),
+              ),
+              if (_noteOpen) ...[
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _note,
+                  focusNode: _noteFocus,
+                  readOnly: _saving,
+                  textCapitalization: TextCapitalization.sentences,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    labelText: 'Note (optional)',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                Text(_error!, style: TextStyle(color: colors.rejected)),
+              ],
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: _noteOpen
+                      ? WrapAlignment.end
+                      : WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (!_noteOpen)
+                      TextButton.icon(
+                        onPressed: _saving
+                            ? null
+                            : () {
+                                setState(() => _noteOpen = true);
+                                _noteFocus.requestFocus();
+                              },
+                        icon: const Icon(Icons.notes, size: 18),
+                        label: const Text('Add a note'),
+                      ),
+                    ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _name,
+                      builder: (_, value, _) => FilledButton.icon(
+                        onPressed: _saving || value.text.trim().isEmpty
+                            ? null
+                            : _capture,
+                        icon: _saving
+                            ? const SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.add, size: 18),
+                        label: const Text('Capture'),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-          Text(
-            'Saved as a stub — triage it to a type and status later.',
-            style: TextStyle(
-              fontFamily: KronicleTheme.ui,
-              fontSize: 11.5,
-              color: colors.inkFaint,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

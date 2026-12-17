@@ -1,9 +1,9 @@
 /* Kronicle — warm editorial theme ("digital grimoire").
    Light: paper. Dark: candlelit study. Typography is the UI. */
 
-@import '@fontsource-variable/inter';
-@import '@fontsource-variable/literata/opsz.css';
-@import '@fontsource-variable/literata/opsz-italic.css';
+@import '@fontsource-variable/public-sans';
+@import '@fontsource-variable/source-serif-4/opsz.css';
+@import '@fontsource-variable/source-serif-4/opsz-italic.css';
 @import '@fontsource/ia-writer-quattro/400.css';
 @import '@fontsource/ia-writer-quattro/400-italic.css';
 @import '@fontsource/ia-writer-quattro/700.css';
@@ -14,42 +14,42 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-	/* paper */
-	--paper: oklch(0.967 0.014 90);
-	--surface: oklch(0.985 0.009 95);
-	--inset: oklch(0.945 0.016 88);
-	--line: oklch(0.885 0.022 85);
-	--line-soft: oklch(0.92 0.018 88);
-	--ink: oklch(0.265 0.018 70);
-	--ink-muted: oklch(0.49 0.025 75);
-	--ink-faint: oklch(0.62 0.025 80);
-	--accent: oklch(0.585 0.115 70);
-	--accent-ink: oklch(0.47 0.1 65);
-	--accent-soft: oklch(0.93 0.035 85);
-	--status-stub: oklch(0.66 0.13 75);
-	--status-draft: oklch(0.55 0.045 245);
-	--status-canon: oklch(0.5 0.085 155);
-	--status-rejected: oklch(0.55 0.1 25);
-	--shadow-tint: 40 32 18;
+	color-scheme: light;
+	--paper: #faf9f5;
+	--surface: #fffefa;
+	--inset: #f0efe8;
+	--line: #dcdcd2;
+	--line-soft: #e8e7de;
+	--ink: #212e29;
+	--ink-muted: #505d57;
+	--ink-faint: #67716b;
+	--accent: #205747;
+	--accent-ink: #1e5847;
+	--accent-soft: #e5eee6;
+	--status-stub: #965918;
+	--status-draft: #3f6086;
+	--status-canon: #2b694e;
+	--status-rejected: #a24035;
+	--shadow-tint: 35 44 37;
 }
 
 .dark {
-	/* candlelit study — deep warm gray, never pure black */
-	--paper: oklch(0.235 0.012 65);
-	--surface: oklch(0.275 0.013 68);
-	--inset: oklch(0.205 0.011 65);
-	--line: oklch(0.36 0.018 70);
-	--line-soft: oklch(0.315 0.015 68);
-	--ink: oklch(0.91 0.02 85);
-	--ink-muted: oklch(0.72 0.025 80);
-	--ink-faint: oklch(0.58 0.022 75);
-	--accent: oklch(0.76 0.115 75);
-	--accent-ink: oklch(0.8 0.12 78);
-	--accent-soft: oklch(0.33 0.04 75);
-	--status-stub: oklch(0.76 0.13 78);
-	--status-draft: oklch(0.7 0.05 245);
-	--status-canon: oklch(0.68 0.09 155);
-	--status-rejected: oklch(0.66 0.1 25);
+	color-scheme: dark;
+	--paper: #171f1d;
+	--surface: #1e2926;
+	--inset: #25322e;
+	--line: #404e48;
+	--line-soft: #34403b;
+	--ink: #f4f0e4;
+	--ink-muted: #c3cbc3;
+	--ink-faint: #a2aea7;
+	--accent: #9cd6b9;
+	--accent-ink: #a6dcbf;
+	--accent-soft: #2b4138;
+	--status-stub: #efba76;
+	--status-draft: #a6c7f0;
+	--status-canon: #92d6aa;
+	--status-rejected: #ffa398;
 	--shadow-tint: 0 0 0;
 }
 
@@ -70,8 +70,8 @@
 	--color-status-canon: var(--status-canon);
 	--color-status-rejected: var(--status-rejected);
 
-	--font-ui: 'Inter Variable', system-ui, sans-serif;
-	--font-prose: 'Literata Variable', Georgia, 'Times New Roman', serif;
+	--font-ui: 'Public Sans Variable', system-ui, sans-serif;
+	--font-prose: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif;
 	--font-editor: 'iA Writer Quattro', 'JetBrains Mono', ui-monospace, monospace;
 	--font-mono: 'JetBrains Mono', ui-monospace, monospace;
 }
@@ -89,6 +89,19 @@
 		min-height: 100dvh;
 	}
 
+	button:not(:disabled), summary, select, input[type="checkbox"], input[type="file"]::file-selector-button {
+		cursor: pointer;
+	}
+
+	:where(h1, h2, h3, p, dd, dt, li, code) {
+		overflow-wrap: anywhere;
+	}
+
+	label:has(input.sr-only:focus-visible) {
+		outline: 2px solid var(--accent);
+		outline-offset: 3px;
+	}
+
 	::selection {
 		background: color-mix(in oklch, var(--accent) 28%, transparent);
 	}
@@ -97,6 +110,62 @@
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;
 	}
+}
+
+@layer components {
+	.page-shell {
+		width: 100%;
+		max-width: 77rem;
+		margin-inline: auto;
+		padding: clamp(1.5rem, 3vw, 2.75rem) clamp(1rem, 4vw, 4rem) 4rem;
+	}
+
+	.page-title {
+		font: 600 clamp(1.875rem, 3.2vw, 2.375rem)/1.2 var(--font-prose);
+		letter-spacing: -0.025em;
+		color: var(--ink);
+	}
+
+	.primary-action {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: .5rem;
+		min-height: 2.5rem;
+		border-radius: .55rem;
+		padding: .55rem 1rem;
+		font-size: .875rem;
+		font-weight: 550;
+		background: var(--accent);
+		color: var(--paper);
+		transition: background-color 150ms;
+	}
+
+	.primary-action:hover:not(:disabled) {
+		background: color-mix(in srgb, var(--accent), var(--ink) 25%);
+	}
+	.primary-action:disabled { opacity: .55; }
+
+	.eyebrow {
+		font-size: .6875rem;
+		font-weight: 650;
+		letter-spacing: .12em;
+		text-transform: uppercase;
+		color: var(--ink-faint);
+	}
+
+	.vault-list {
+		background: var(--surface);
+		border: 1px solid var(--line-soft);
+		border-radius: .875rem;
+	}
+
+	.vault-list > * + * {
+		border-top: 1px solid var(--line-soft);
+	}
+
+	.vault-list > :first-child { border-start-start-radius: inherit; border-start-end-radius: inherit; }
+	.vault-list > :last-child { border-end-start-radius: inherit; border-end-end-radius: inherit; }
 }
 
 /* ————— Rendered Markdown prose: the "book page" ————— */
@@ -238,6 +307,8 @@
 	}
 
 	& table {
+		display: block;
+		overflow-x: auto;
 		font-family: var(--font-ui);
 		font-size: 0.875em;
 		width: 100%;

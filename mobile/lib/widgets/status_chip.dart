@@ -14,20 +14,26 @@ class StatusChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = KronicleColors.of(context).status(status);
     return Container(
-      padding: EdgeInsets.symmetric(horizontal: dense ? 6 : 8, vertical: 2),
+      padding: EdgeInsets.symmetric(horizontal: dense ? 8 : 10, vertical: 3),
       decoration: BoxDecoration(
-        color: c.withValues(alpha: 0.12),
+        color: c.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: c.withValues(alpha: 0.4)),
       ),
-      child: Text(
-        statusLabels[status] ?? status,
-        style: TextStyle(
-          fontFamily: KronicleTheme.ui,
-          fontSize: dense ? 10.5 : 11.5,
-          fontWeight: FontWeight.w600,
-          color: c,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.circle, size: 6, color: c),
+          const SizedBox(width: 5),
+          Text(
+            statusLabels[status] ?? status,
+            style: TextStyle(
+              fontFamily: KronicleTheme.ui,
+              fontSize: dense ? 11 : 12,
+              fontWeight: FontWeight.w600,
+              color: c,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -56,12 +62,14 @@ class MetaChip extends StatelessWidget {
             Icon(icon, size: 12, color: colors.inkFaint),
             const SizedBox(width: 4),
           ],
-          Text(
-            label,
-            style: TextStyle(
-              fontFamily: KronicleTheme.ui,
-              fontSize: 11.5,
-              color: colors.inkMuted,
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontFamily: KronicleTheme.ui,
+                fontSize: 11.5,
+                color: colors.inkMuted,
+              ),
             ),
           ),
         ],

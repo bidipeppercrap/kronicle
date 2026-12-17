@@ -90,6 +90,7 @@
 		</div>
 	{:else}
 		<input
+			aria-label={placeholder}
 			bind:value={query}
 			{placeholder}
 			oninput={() => search(query)}
@@ -117,7 +118,7 @@
 						>
 							<TypeIcon type={item.type} class="size-3.5 shrink-0 text-ink-faint" />
 							<span class="min-w-0 flex-1 truncate">{item.name}</span>
-							<span class="font-mono text-[0.625rem] text-ink-faint">{item.slug}</span>
+							<span class="max-w-[38%] truncate font-mono text-[0.625rem] text-ink-faint">{item.slug}</span>
 						</button>
 					</li>
 				{/each}
