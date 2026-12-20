@@ -67,8 +67,39 @@ flutter run \
 flutter analyze
 flutter test
 # Distributable build — no token baked in; recipients connect via Settings.
-flutter build apk --release
+flutter build apk --release --split-per-abi
 ```
+
+## Automated APK builds (GitHub Actions)
+
+[`.github/workflows/android-apk.yml`](../.github/workflows/android-apk.yml) runs `flutter analyze`, `flutter test`, and builds split-per-ABI release APKs (`arm64-v8a`, `armeabi-v7a`, `x86_64`) plus `SHA256SUMS.txt` (most modern Android phones use `arm64-v8a`):
+
+- **Push to `main` (changes under `mobile/` or the workflow)** or **manual run (`workflow_dispatch`)**: uploads the APKs as a workflow artifact (kept for 30 days).
+- **Push a `v*` tag** (e.g. `git tag v1.0.0 && git push origin v1.0.0`): requires the release signing secrets below and publishes a GitHub Release with all split APKs and checksums. Tags containing `-` (e.g. `v1.0.0-rc.1`) are marked as pre-releases.
+
+### One-time release signing setup
+
+Signing CI builds with a persistent keystore lets new APKs upgrade in place on your phone without uninstalling (which would wipe the saved server URL and token in `flutter_secure_storage`).
+
+1. Generate a keystore (keep a safe backup outside the repo — never commit it):
+
+   ```bash
+   keytool -genkeypair -v \
+     -keystore kronicle-release.jks \
+     -keyalg RSA -keysize 2048 -validity 10000 \
+     -alias kronicle
+   ```
+
+2. Add four repository secrets in GitHub (**Settings → Secrets and variables → Actions**), or with `gh`:
+
+   ```bash
+   base64 -w0 kronicle-release.jks | gh secret set ANDROID_KEYSTORE_BASE64
+   gh secret set ANDROID_KEYSTORE_PASSWORD
+   gh secret set ANDROID_KEY_ALIAS --body kronicle
+   gh secret set ANDROID_KEY_PASSWORD
+   ```
+
+3. For local release builds, `android/app/build.gradle.kts` reads `android/key.properties` (gitignored) or the `ANDROID_KEYSTORE_*` environment variables, and falls back to the debug key when neither is present so `flutter run --release` works out of the box.
 
 ## Layout
 

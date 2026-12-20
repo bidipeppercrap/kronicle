@@ -1,7 +1,41 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
+}
+
+val releaseStoreFilePath = System.getenv("ANDROID_KEYSTORE_PATH")
+    ?.takeIf { it.isNotBlank() }
+    ?: keystoreProperties.getProperty("storeFile")?.takeIf { it.isNotBlank() }
+val releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+    ?.takeIf { it.isNotBlank() }
+    ?: keystoreProperties.getProperty("storePassword")?.takeIf { it.isNotBlank() }
+val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+    ?.takeIf { it.isNotBlank() }
+    ?: keystoreProperties.getProperty("keyAlias")?.takeIf { it.isNotBlank() }
+val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+    ?.takeIf { it.isNotBlank() }
+    ?: keystoreProperties.getProperty("keyPassword")?.takeIf { it.isNotBlank() }
+
+val releaseSigningValues = listOf(
+    releaseStoreFilePath,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword,
+)
+val hasAnyReleaseSigning = releaseSigningValues.any { it != null }
+val hasAllReleaseSigning = releaseSigningValues.all { it != null }
+require(!hasAnyReleaseSigning || hasAllReleaseSigning) {
+    "Incomplete Android release signing config: provide all four values via android/key.properties or ANDROID_KEYSTORE_* env vars."
 }
 
 android {
@@ -26,11 +60,32 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasAllReleaseSigning) {
+            create("release") {
+                val storePath = requireNotNull(releaseStoreFilePath)
+                val resolvedStoreFile = rootProject.file(storePath)
+                val keystoreFile = if (resolvedStoreFile.exists()) resolvedStoreFile else file(storePath)
+                require(keystoreFile.exists()) {
+                    "Android release keystore file not found: ${keystoreFile.path}"
+                }
+                storeFile = keystoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasAllReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                // Fallback to debug keys for local `flutter run --release` when no
+                // release keystore is configured.
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

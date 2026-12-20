@@ -1,0 +1,242 @@
+name: Android APK
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/android-apk.yml'
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build-android:
+    name: Build Android APKs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure Gradle memory for CI runner
+        run: |
+          mkdir -p "${HOME}/.gradle"
+          printf 'org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G -XX:ReservedCodeCacheSize=512m -XX:+HeapDumpOnOutOfMemoryError\n' >> "${HOME}/.gradle/gradle.properties"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install Flutter dependencies
+        working-directory: mobile
+        run: flutter pub get
+
+      - name: Analyze Dart code
+        working-directory: mobile
+        run: flutter analyze
+
+      - name: Run Flutter tests
+        working-directory: mobile
+        run: flutter test
+
+      - name: Resolve app version
+        id: version
+        run: |
+          set -euo pipefail
+          PUBSPEC_VERSION=$(awk -F': ' '/^version:/ {print $2; exit}' mobile/pubspec.yaml | tr -d '\r\n ')
+          PUBSPEC_NAME="${PUBSPEC_VERSION%%+*}"
+          PUBSPEC_CODE="1"
+          if [[ "$PUBSPEC_VERSION" == *"+"* ]]; then
+            PUBSPEC_CODE="${PUBSPEC_VERSION#*+}"
+          fi
+          if ! [[ "$PUBSPEC_CODE" =~ ^[0-9]+$ ]]; then
+            PUBSPEC_CODE=1
+          fi
+
+          SHORT_SHA="${GITHUB_SHA::7}"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+            BUILD_NAME="${TAG_NAME#v}"
+            ARTIFACT_VERSION="${TAG_NAME}"
+          else
+            BUILD_NAME="${PUBSPEC_NAME}-${SHORT_SHA}"
+            ARTIFACT_VERSION="${PUBSPEC_NAME}-${SHORT_SHA}"
+          fi
+
+          RUN_NUM="${GITHUB_RUN_NUMBER}"
+          if (( PUBSPEC_CODE > RUN_NUM )); then
+            BUILD_NUMBER="${PUBSPEC_CODE}"
+          else
+            BUILD_NUMBER="${RUN_NUM}"
+          fi
+
+          {
+            echo "build_name=${BUILD_NAME}"
+            echo "build_number=${BUILD_NUMBER}"
+            echo "artifact_version=${ARTIFACT_VERSION}"
+          } >> "${GITHUB_OUTPUT}"
+          echo "Resolved version: name=${BUILD_NAME}, code=${BUILD_NUMBER}, label=${ARTIFACT_VERSION}"
+
+      - name: Decode and validate release keystore
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          IS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [[ -n "$KEYSTORE_B64" ]] || missing+=("ANDROID_KEYSTORE_BASE64")
+          [[ -n "$KEYSTORE_PASSWORD" ]] || missing+=("ANDROID_KEYSTORE_PASSWORD")
+          [[ -n "$KEY_ALIAS" ]] || missing+=("ANDROID_KEY_ALIAS")
+          [[ -n "$KEY_PASSWORD" ]] || missing+=("ANDROID_KEY_PASSWORD")
+
+          if (( ${#missing[@]} == 0 )); then
+            KEYSTORE_PATH="${RUNNER_TEMP}/kronicle-release.jks"
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "$KEYSTORE_PATH"
+            chmod 600 "$KEYSTORE_PATH"
+            keytool -list -keystore "$KEYSTORE_PATH" -storepass:env KEYSTORE_PASSWORD -alias "$KEY_ALIAS" >/dev/null
+            {
+              echo "keystore_path=${KEYSTORE_PATH}"
+              echo "signed=true"
+            } >> "${GITHUB_OUTPUT}"
+            echo "Release keystore verified and ready for signing."
+          elif (( ${#missing[@]} < 4 )); then
+            echo "::error::Incomplete Android signing secrets. Missing: ${missing[*]}"
+            exit 1
+          elif [[ "$IS_TAG" == "true" ]]; then
+            echo "::error::Tag releases require Android signing secrets: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD."
+            exit 1
+          else
+            echo "::warning::Android signing secrets are not configured yet; falling back to an ephemeral debug key for this build. Configure the four ANDROID_KEYSTORE_* / ANDROID_KEY_* secrets so installs can upgrade in place."
+            {
+              echo "keystore_path="
+              echo "signed=false"
+            } >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Build release APKs (split per ABI)
+        working-directory: mobile
+        env:
+          BUILD_NAME: ${{ steps.version.outputs.build_name }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+          ANDROID_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          flutter build apk --release --split-per-abi \
+            --build-name="${BUILD_NAME}" \
+            --build-number="${BUILD_NUMBER}"
+
+      - name: Package APKs and checksums
+        env:
+          ARTIFACT_VERSION: ${{ steps.version.outputs.artifact_version }}
+          BUILD_NAME: ${{ steps.version.outputs.build_name }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+          SIGNED: ${{ steps.signing.outputs.signed }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist-apks
+          suffix=""
+          if [[ "$SIGNED" != "true" ]]; then
+            suffix="-debug-signed"
+          fi
+
+          shopt -s nullglob
+          apks=(mobile/build/app/outputs/flutter-apk/app-*-release.apk)
+          if (( ${#apks[@]} == 0 )); then
+            echo "::error::No split release APKs were produced."
+            exit 1
+          fi
+
+          for apk in "${apks[@]}"; do
+            base=$(basename "$apk")
+            abi="${base#app-}"
+            abi="${abi%-release.apk}"
+            cp "$apk" "dist-apks/kronicle-${ARTIFACT_VERSION}-${abi}${suffix}.apk"
+          done
+
+          (
+            cd dist-apks
+            sha256sum *.apk > SHA256SUMS.txt
+          )
+
+          {
+            echo "## Kronicle Android Build"
+            echo ""
+            echo "- **Version:** \`${BUILD_NAME}\` (versionCode \`${BUILD_NUMBER}\`)"
+            echo "- **Signing:** $([[ "$SIGNED" == "true" ]] && echo "Release keystore" || echo "Ephemeral debug fallback (configure signing secrets for in-place upgrades)")"
+            echo "- **ABI guide:** Most modern Android phones use \`arm64-v8a\`."
+            echo ""
+            echo "### Artifacts"
+            echo '```'
+            ls -lh dist-apks/*.apk
+            echo '```'
+            echo ""
+            echo "### SHA-256 Checksums"
+            echo '```'
+            cat dist-apks/SHA256SUMS.txt
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: kronicle-android-${{ steps.version.outputs.artifact_version }}
+          path: dist-apks/
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist-apks/* --clobber
+          else
+            if [[ "$TAG" == *-* ]]; then
+              gh release create "$TAG" dist-apks/* \
+                --title "Kronicle ${TAG}" \
+                --notes "Android APKs split by ABI (most modern phones use \`arm64-v8a\`). No server URL or bearer token is embedded — enter them in **Settings** after installing." \
+                --generate-notes \
+                --prerelease
+            else
+              gh release create "$TAG" dist-apks/* \
+                --title "Kronicle ${TAG}" \
+                --notes "Android APKs split by ABI (most modern phones use \`arm64-v8a\`). No server URL or bearer token is embedded — enter them in **Settings** after installing." \
+                --generate-notes
+            fi
+          fi
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/kronicle-release.jks"
